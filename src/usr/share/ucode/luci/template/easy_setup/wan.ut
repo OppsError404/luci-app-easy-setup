@@ -41,6 +41,7 @@ var EASY_SID = "{{ ctx.authsession }}";
               <option value="dhcp">DHCP</option>
               <option value="static">Static IP</option>
               <option value="pppoe">PPPoE</option>
+              <option value="wisp">WISP/Wireless</option>
             </select>
           </div>
           <!-- WAN port row: hidden when configured, shown when not -->
@@ -156,25 +157,43 @@ var EASY_SID = "{{ ctx.authsession }}";
           <div class="nf full">
             <span class="hint" style="color:var(--text-mid);font-size:.76rem">IP address, gateway and DNS are assigned automatically by Upstream.</span>
           </div>
-          <div class="nf full" style="flex-direction:row;align-items:center;flex-wrap:wrap;gap:12px;padding:4px 0">
-            <label style="margin:0;font-size:.79rem;font-weight:600;color:var(--text-mid)">Override DNS</label>
-            <div style="display:flex;align-items:center;gap:8px">
-              <span class="peer-dns-lbl">Use Peer DNS</span>
+          <div class="nf full dns-group">
+                        <div class="dns-peer-row">
+              <div class="dns-peer-text">
+                <span class="peer-dns-lbl">Use Peer DNS</span>
+                <span class="dns-peer-hint">Use the DNS servers handed out by your ISP connection.</span>
+              </div>
               <label class="toggle">
-                <input type="checkbox" id="peer-dns-tog" onchange="togglePeerDns(this.checked)">
+                <input type="checkbox" id="peer-dns-tog" checked onchange="togglePeerDns(this.checked)">
                 <div class="tog-track"></div><div class="tog-thumb"></div>
               </label>
             </div>
-          </div>
-          <div id="dns-manual" class="nf full" style="display:none;flex-direction:column;gap:4px">
-            <label>DNS Servers</label>
-            <div id="dns-block-dhcp">
-              <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px 22px;margin-bottom:4px">
-                <div class="nf"><label>Primary DNS</label><input type="text" id="dns-pri-dhcp" class="dns-inp" placeholder="e.g. 8.8.8.8" oninput="this.classList.remove('field-error');var m=this.parentNode.querySelector('.field-error-msg');if(m)m.remove();wanMarkDirty()"></div>
-                <div class="nf"><label>Secondary DNS</label><input type="text" id="dns-sec-dhcp" class="dns-inp" placeholder="e.g. 8.8.4.4 (optional)" oninput="wanMarkDirty()"></div>
+<div id="dns-manual" class="dns-override">
+              <div class="dns-override-head">
+                <span class="dns-override-title">Override DNS</span>
+                <span class="dns-override-sub">Manual servers replace the peer DNS entries.</span>
               </div>
-              <div id="dns-extras-dhcp" class="dns-extras"></div>
-              <button type="button" class="dns-add-btn" onclick="dnsAddEntry('dhcp')">+ Extra DNS</button>
+              <div class="dns-servers">
+                <label class="dns-servers-lbl">DNS Servers</label>
+                <div id="dns-block-dhcp">
+                  <div class="dns-grid">
+                    <div class="nf"><label>Primary DNS</label><input type="text" id="dns-pri-dhcp" class="dns-inp" placeholder="e.g. 8.8.8.8" oninput="this.classList.remove('field-error');var m=this.parentNode.querySelector('.field-error-msg');if(m)m.remove();wanMarkDirty()"></div>
+                    <div class="nf"><label>Secondary DNS</label><input type="text" id="dns-sec-dhcp" class="dns-inp" placeholder="e.g. 8.8.4.4 (optional)" oninput="wanMarkDirty()"></div>
+                  </div>
+                  <div id="dns-extras-dhcp" class="dns-extras"></div>
+                  <button type="button" class="dns-add-btn" onclick="dnsAddEntry('dhcp')">+ Extra DNS</button>
+                </div>
+              </div>
+            </div>
+<div class="dns-peer-row dns-allservers">
+              <div class="dns-peer-text">
+                <span class="peer-dns-lbl">Query All DNS Servers</span>
+                <span class="dns-peer-hint">Sends queries to all DNS servers and uses the first reply.</span>
+              </div>
+              <label class="toggle">
+                <input type="checkbox" class="js-allservers" onchange="toggleAllServers(this.checked)">
+                <div class="tog-track"></div><div class="tog-thumb"></div>
+              </label>
             </div>
           </div>
         </div>
@@ -186,13 +205,23 @@ var EASY_SID = "{{ ctx.authsession }}";
           <div class="nf full" style="flex-direction:column;gap:4px">
             <label>DNS Servers</label>
             <div id="dns-block-static">
-              <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px 22px;margin-bottom:4px">
+              <div class="dns-grid">
                 <div class="nf"><label>Primary DNS</label><input type="text" id="dns-pri-static" class="dns-inp" placeholder="e.g. 8.8.8.8" oninput="this.classList.remove('field-error');var m=this.parentNode.querySelector('.field-error-msg');if(m)m.remove();wanMarkDirty()"></div>
                 <div class="nf"><label>Secondary DNS</label><input type="text" id="dns-sec-static" class="dns-inp" placeholder="e.g. 8.8.4.4 (optional)" oninput="wanMarkDirty()"></div>
               </div>
               <div id="dns-extras-static" class="dns-extras"></div>
               <button type="button" class="dns-add-btn" onclick="dnsAddEntry('static')">+ Extra DNS</button>
             </div>
+          </div>
+          <div class="dns-peer-row dns-allservers">
+            <div class="dns-peer-text">
+              <span class="peer-dns-lbl">Query All DNS Servers</span>
+              <span class="dns-peer-hint">Sends queries to all DNS servers and uses the first reply.</span>
+            </div>
+            <label class="toggle">
+              <input type="checkbox" class="js-allservers" onchange="toggleAllServers(this.checked)">
+              <div class="tog-track"></div><div class="tog-thumb"></div>
+            </label>
           </div>
         </div>
         <!-- PPPoE panel -->
@@ -206,27 +235,49 @@ var EASY_SID = "{{ ctx.authsession }}";
             </div>
           </div>
           <div class="nf"><label>Service Name (optional)</label><input type="text" id="ppp-svc" placeholder="Leave blank if not required" oninput="wanMarkDirty()"></div>
-          <div class="nf full" style="flex-direction:row;align-items:center;flex-wrap:wrap;gap:12px;padding:4px 0">
-            <label style="margin:0;font-size:.79rem;font-weight:600;color:var(--text-mid)">Override DNS</label>
-            <div style="display:flex;align-items:center;gap:8px">
-              <span class="peer-dns-lbl">Use Peer DNS</span>
+          <div class="nf full dns-group">
+                        <div class="dns-peer-row">
+              <div class="dns-peer-text">
+                <span class="peer-dns-lbl">Use Peer DNS</span>
+                <span class="dns-peer-hint">Use the DNS servers handed out by your ISP connection.</span>
+              </div>
               <label class="toggle">
-                <input type="checkbox" id="pppoe-peer-dns-tog" onchange="togglePppoePeerDns(this.checked)">
+                <input type="checkbox" id="pppoe-peer-dns-tog" checked onchange="togglePppoePeerDns(this.checked)">
+                <div class="tog-track"></div><div class="tog-thumb"></div>
+              </label>
+            </div>
+<div id="pppoe-dns-manual" class="dns-override">
+            <div class="dns-override-head">
+            <span class="dns-override-title">Override DNS</span>
+            <span class="dns-override-sub">Manual servers replace the peer DNS entries.</span>
+            </div>
+            <div class="dns-servers">
+            <label class="dns-servers-lbl">DNS Servers</label>
+            <div id="dns-block-pppoe">
+            <div class="dns-grid">
+            <div class="nf"><label>Primary DNS</label><input type="text" id="dns-pri-pppoe" class="dns-inp" placeholder="e.g. 8.8.8.8" oninput="this.classList.remove('field-error');var m=this.parentNode.querySelector('.field-error-msg');if(m)m.remove();wanMarkDirty()"></div>
+            <div class="nf"><label>Secondary DNS</label><input type="text" id="dns-sec-pppoe" class="dns-inp" placeholder="e.g. 8.8.4.4 (optional)" oninput="wanMarkDirty()"></div>
+            </div>
+            <div id="dns-extras-pppoe" class="dns-extras"></div>
+            <button type="button" class="dns-add-btn" onclick="dnsAddEntry('pppoe')">+ Extra DNS</button>
+            </div>
+            </div>
+            </div>
+<div class="dns-peer-row dns-allservers">
+              <div class="dns-peer-text">
+                <span class="peer-dns-lbl">Query All DNS Servers</span>
+                <span class="dns-peer-hint">Sends queries to all DNS servers and uses the first reply.</span>
+              </div>
+              <label class="toggle">
+                <input type="checkbox" class="js-allservers" onchange="toggleAllServers(this.checked)">
                 <div class="tog-track"></div><div class="tog-thumb"></div>
               </label>
             </div>
           </div>
-          <div id="pppoe-dns-manual" class="nf full" style="display:none;flex-direction:column;gap:4px">
-            <label>DNS Servers</label>
-            <div id="dns-block-pppoe">
-              <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px 22px;margin-bottom:4px">
-                <div class="nf"><label>Primary DNS</label><input type="text" id="dns-pri-pppoe" class="dns-inp" placeholder="e.g. 8.8.8.8" oninput="this.classList.remove('field-error');var m=this.parentNode.querySelector('.field-error-msg');if(m)m.remove();wanMarkDirty()"></div>
-                <div class="nf"><label>Secondary DNS</label><input type="text" id="dns-sec-pppoe" class="dns-inp" placeholder="e.g. 8.8.4.4 (optional)" oninput="wanMarkDirty()"></div>
-              </div>
-              <div id="dns-extras-pppoe" class="dns-extras"></div>
-              <button type="button" class="dns-add-btn" onclick="dnsAddEntry('pppoe')">+ Extra DNS</button>
-            </div>
-          </div>
+        </div>
+        <!-- WISP/Wireless panel -->
+        <div id="pp-wisp" class="proto-panel">
+          <div class="wisp-radios" id="wisp-radios"></div>
         </div>
       </div>
       <div class="nc-actions">
@@ -241,7 +292,7 @@ var EASY_SID = "{{ ctx.authsession }}";
         </div>
       </div>
       <div class="nc-card-body">
-        <div class="fg" style="margin-bottom:8px">
+        <div class="fg" id="adv-wan-fields" style="margin-bottom:8px">
           <div class="nf">
             <label>Override MTU</label>
             <input type="text" id="wan-mtu" placeholder="Auto" oninput="wanMarkDirty();_updateMtuHint()">
@@ -257,7 +308,7 @@ var EASY_SID = "{{ ctx.authsession }}";
         </div><!-- /nc-card-body -->
       </div><!-- /nc-card -->
 
-      <hr class="nc-hr" style="margin: 2px 0">
+      <hr class="nc-hr" id="adv-wan-hr" style="margin: 2px 0">
 
       <div style="padding:0 18px 18px">
         <!-- IPv6 -->
@@ -380,7 +431,7 @@ var EASY_SID = "{{ ctx.authsession }}";
             <div class="nc-offload-foot">
               <button class="nc-offload-toggle-detail" onclick="toggleOffloadDetail('pkt-steer')" type="button">Details <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" id="offload-pkt-steer-chevron"><polyline points="6 9 12 15 18 9"/></svg></button>
               <div class="pkt-steer-wrap nf" style="width:130px;flex-shrink:0;margin-right:5px">
-                <select id="pkt-steer-sel" onchange="wanMarkDirty()">
+                <select id="pkt-steer-sel" onchange="onPktSteeringChange()">
                   <option value="0">Disabled</option>
                   <option value="1">Enabled</option>
                   <option value="2">Enabled (all CPUs)</option>

@@ -7,7 +7,7 @@ import { create_backend } from './backend.uc';
 import { create_transaction, handle_control } from './transactions.uc';
 import { cached_connectivity, run_probe } from './connectivity.uc';
 
-const MUTATIONS = ['save_wan','save_wireless','delete_iface','save_offload','save_pkt_steering','save_smart_ap','delete_smart_ap','save_guest','delete_guest_band','fix_guest_dependencies'];
+const MUTATIONS = ['save_wan','save_wireless','delete_iface','save_offload','save_pkt_steering','save_smart_ap','delete_smart_ap','save_radio_enabled','save_guest','delete_guest_band','fix_guest_dependencies','save_wisp','delete_wisp'];
 const CONTROLS = ['apply_changes','confirm_changes','rollback_changes','discard_changes','get_apply_status'];
 
 function execute(command) {
@@ -47,6 +47,8 @@ function run_request(method, args, deps) {
    bus_available:!!deps.bus,
    connectivity:(device) => cached_connectivity(device,deps),
    readfile:files.readfile,stat:files.stat,lsdir:files.lsdir,readlink:files.readlink,
+   open:(path,mode,perm) => files.open ? files.open(path,mode,perm) : null,
+   mkdir:(path,perm) => files.mkdir ? files.mkdir(path,perm) : null,
   };
   if (method == 'reconnect_wan') {
    let sid = args.ubus_rpc_session;
@@ -68,7 +70,9 @@ function run_worker(method, args, deps) {
  deps ??= {};
  let own_bus = !deps.bus, result;
  try {
-  if (own_bus) deps.bus = require('ubus').connect(null,1);
+  // The default ubus timeout is one second, but a scan of a phy takes 2-7 s and
+  // the panel sweeps several times to see the whole neighbourhood.
+  if (own_bus) deps.bus = require('ubus').connect(null, 18);
   result = run_request(method,args,deps);
  } catch (e) {result = {success:false,message:e.message ?? 'Easy Setup request failed'};}
  if (own_bus && deps.bus) {deps.bus.disconnect(); delete deps.bus;}

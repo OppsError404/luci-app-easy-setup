@@ -1,7 +1,18 @@
-// Native, injectable business logic. No UCI commit or service activation here.
-// ctx.new_uci() returns the shared operation cursor; ctx.stage(config) saves
-// session deltas only. Filesystem and ubus hooks allow native isolated fixtures.
+// Native business logic, no commit or service activation.
+// ctx.new_uci() is the shared operation cursor, ctx.stage(config) saves session
+// deltas only, and the fs/ubus hooks exist so fixtures can run without a router.
 const COUNTRIES = [["00", "00 - World"], ["AD", "AD - Andorra"], ["AE", "AE - United Arab Emirates"], ["AF", "AF - Afghanistan"], ["AG", "AG - Antigua and Barbuda"], ["AI", "AI - Anguilla"], ["AL", "AL - Albania"], ["AM", "AM - Armenia"], ["AN", "AN - Netherlands Antilles"], ["AO", "AO - Angola"], ["AQ", "AQ - Antarctica"], ["AR", "AR - Argentina"], ["AS", "AS - American Samoa"], ["AT", "AT - Austria"], ["AU", "AU - Australia"], ["AW", "AW - Aruba"], ["AZ", "AZ - Azerbaijan"], ["BA", "BA - Bosnia and Herzegovina"], ["BB", "BB - Barbados"], ["BD", "BD - Bangladesh"], ["BE", "BE - Belgium"], ["BF", "BF - Burkina Faso"], ["BG", "BG - Bulgaria"], ["BH", "BH - Bahrain"], ["BL", "BL - Saint Barthelemy"], ["BM", "BM - Bermuda"], ["BN", "BN - Brunei Darussalam"], ["BO", "BO - Bolivia"], ["BR", "BR - Brazil"], ["BS", "BS - Bahamas"], ["BT", "BT - Bhutan"], ["BY", "BY - Belarus"], ["BZ", "BZ - Belize"], ["CA", "CA - Canada"], ["CF", "CF - Central African Republic"], ["CH", "CH - Switzerland"], ["CI", "CI - Cote d'Ivoire"], ["CL", "CL - Chile"], ["CN", "CN - China"], ["CO", "CO - Colombia"], ["CR", "CR - Costa Rica"], ["CU", "CU - Cuba"], ["CX", "CX - Christmas Island"], ["CY", "CY - Cyprus"], ["CZ", "CZ - Czech Republic"], ["DE", "DE - Germany"], ["DJ", "DJ - Djibouti"], ["DK", "DK - Denmark"], ["DM", "DM - Dominica"], ["DO", "DO - Dominican Republic"], ["DZ", "DZ - Algeria"], ["EC", "EC - Ecuador"], ["EE", "EE - Estonia"], ["EG", "EG - Egypt"], ["ES", "ES - Spain"], ["ET", "ET - Ethiopia"], ["FI", "FI - Finland"], ["FM", "FM - Micronesia"], ["FR", "FR - France"], ["GA", "GA - Gabon"], ["GB", "GB - United Kingdom"], ["GD", "GD - Grenada"], ["GE", "GE - Georgia"], ["GF", "GF - French Guiana"], ["GH", "GH - Ghana"], ["GL", "GL - Greenland"], ["GP", "GP - Guadeloupe"], ["GR", "GR - Greece"], ["GT", "GT - Guatemala"], ["GU", "GU - Guam"], ["GY", "GY - Guyana"], ["HK", "HK - Hong Kong"], ["HN", "HN - Honduras"], ["HR", "HR - Croatia"], ["HT", "HT - Haiti"], ["HU", "HU - Hungary"], ["ID", "ID - Indonesia"], ["IE", "IE - Ireland"], ["IL", "IL - Israel"], ["IN", "IN - India"], ["IR", "IR - Iran"], ["IS", "IS - Iceland"], ["IT", "IT - Italy"], ["JM", "JM - Jamaica"], ["JO", "JO - Jordan"], ["JP", "JP - Japan"], ["KE", "KE - Kenya"], ["KH", "KH - Cambodia"], ["KN", "KN - Saint Kitts and Nevis"], ["KP", "KP - North Korea"], ["KR", "KR - South Korea"], ["KW", "KW - Kuwait"], ["KY", "KY - Cayman Islands"], ["KZ", "KZ - Kazakhstan"], ["LA", "LA - Laos"], ["LB", "LB - Lebanon"], ["LC", "LC - Saint Lucia"], ["LI", "LI - Liechtenstein"], ["LK", "LK - Sri Lanka"], ["LS", "LS - Lesotho"], ["LT", "LT - Lithuania"], ["LU", "LU - Luxembourg"], ["LV", "LV - Latvia"], ["MA", "MA - Morocco"], ["MC", "MC - Monaco"], ["MD", "MD - Moldova"], ["ME", "ME - Montenegro"], ["MF", "MF - Saint Martin"], ["MH", "MH - Marshall Islands"], ["MK", "MK - North Macedonia"], ["MN", "MN - Mongolia"], ["MO", "MO - Macao"], ["MP", "MP - Northern Mariana Islands"], ["MQ", "MQ - Martinique"], ["MR", "MR - Mauritania"], ["MT", "MT - Malta"], ["MU", "MU - Mauritius"], ["MV", "MV - Maldives"], ["MX", "MX - Mexico"], ["MY", "MY - Malaysia"], ["NG", "NG - Nigeria"], ["NI", "NI - Nicaragua"], ["NL", "NL - Netherlands"], ["NO", "NO - Norway"], ["NP", "NP - Nepal"], ["NZ", "NZ - New Zealand"], ["OM", "OM - Oman"], ["PA", "PA - Panama"], ["PE", "PE - Peru"], ["PF", "PF - French Polynesia"], ["PG", "PG - Papua New Guinea"], ["PH", "PH - Philippines"], ["PK", "PK - Pakistan"], ["PL", "PL - Poland"], ["PM", "PM - Saint Pierre and Miquelon"], ["PR", "PR - Puerto Rico"], ["PT", "PT - Portugal"], ["PW", "PW - Palau"], ["PY", "PY - Paraguay"], ["QA", "QA - Qatar"], ["RE", "RE - Reunion"], ["RO", "RO - Romania"], ["RS", "RS - Serbia"], ["RU", "RU - Russia"], ["RW", "RW - Rwanda"], ["SA", "SA - Saudi Arabia"], ["SE", "SE - Sweden"], ["SG", "SG - Singapore"], ["SI", "SI - Slovenia"], ["SK", "SK - Slovakia"], ["SN", "SN - Senegal"], ["SR", "SR - Suriname"], ["SV", "SV - El Salvador"], ["SY", "SY - Syria"], ["TC", "TC - Turks and Caicos Islands"], ["TD", "TD - Chad"], ["TG", "TG - Togo"], ["TH", "TH - Thailand"], ["TN", "TN - Tunisia"], ["TR", "TR - Turkey"], ["TT", "TT - Trinidad and Tobago"], ["TW", "TW - Taiwan"], ["TZ", "TZ - Tanzania"], ["UA", "UA - Ukraine"], ["UG", "UG - Uganda"], ["US", "US - United States"], ["UY", "UY - Uruguay"], ["UZ", "UZ - Uzbekistan"], ["VA", "VA - Vatican City"], ["VC", "VC - Saint Vincent and the Grenadines"], ["VE", "VE - Venezuela"], ["VI", "VI - US Virgin Islands"], ["VN", "VN - Vietnam"], ["VU", "VU - Vanuatu"], ["WS", "WS - Samoa"], ["YE", "YE - Yemen"], ["YT", "YT - Mayotte"], ["ZA", "ZA - South Africa"], ["ZW", "ZW - Zimbabwe"], ["OTHER", "Other..."]];
+
+function valid_ipv4(value) {
+ if (type(value) != 'string' || !match(value,/^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/)) return false;
+ for (let part in split(value,'.')) if (length(part) > 3 || int(part) > 255) return false;
+ return true;
+}
+
+function valid_ipv6(value) {
+ if (type(value) != 'string' || index(value,':') < 0) return false;
+ return !!match(value,/^[0-9A-Fa-f:.]{2,45}$/);
+}
 
 export function create_backend(ctx) {
  let methods = {};
@@ -23,10 +34,28 @@ export function create_backend(ctx) {
   });
   return out;
  }
+ // The channel width a htmode string denotes, or 0 if it carries none.
+ function width_of(htmode) {
+  let m = match('' + (htmode ?? ''),/^[A-Z]+([0-9]+)$/);
+  return m ? int(m[1]) : 0;
+ }
  function radio(u, section) {
   let get = (key) => str(u,'wireless',section,key), h = get('htmode') || '', gen = generation(h), band = lc(get('band') || ''), hw = lc(get('hwmode') || '');
   if (!gen || gen == 'legacy') gen = hw == '11be' ? '11be' : index(['11ax','11ax_6g'],hw) >= 0 ? '11ax' : hw == '11ac' ? '11ac' : index(['11n','11na'],hw) >= 0 ? '11n' : band == '5g' ? '11ac' : '11n';
-  return {radio_sec:section, channel:get('channel') || 'auto', txpower:get('txpower') || '', country:get('country') || '', htmode:h || ({'11n':'HT20','11ac':'VHT80','11ax':'HE80','11be':'EHT80'}[gen]) || 'HT20', wifi_gen:gen, band, noscan:get('noscan') || '0', disabled:get('disabled') || '0'};
+  // A joined station dictates its phy's channel and width, so the radio page must
+  // not offer to change them; report the client so the UI can lock those fields.
+  let sta = null;
+  u.foreach('wireless','wifi-iface',(s) => {
+   if (s.device != section || s.mode != 'sta') return;
+   let net = s.network; if (type(net) == 'array') net = net[0];
+   if (!match('' + (net ?? ''),/^wisp_/)) return;
+   // The AP's width was recorded at join time; the radio's own htmode may since
+   // have been narrowed on purpose and is not the limit.
+   sta = {iface_sec:s['.name'], ssid:s.ssid ?? '', network:'' + (net ?? ''),
+          width:int(str(u,'network','' + (net ?? ''),'wisp_ap_width') ?? '0')};
+   return false;
+  });
+  return {radio_sec:section, channel:get('channel') || 'auto', txpower:get('txpower') || '', country:get('country') || '', htmode:h || ({'11n':'HT20','11ac':'VHT80','11ax':'HE80','11be':'EHT80'}[gen]) || 'HT20', wifi_gen:gen, band, noscan:get('noscan') || '0', disabled:get('disabled') || '0', wisp:sta};
  }
  function iface(u, section, disabled) {
   let get = (key) => str(u,'wireless',section,key), out = {iface_sec:section,ssid:get('ssid') || '',enc:get('encryption') || 'none',key:get('key') || '',network:get('network') || 'lan'};
@@ -95,17 +124,37 @@ export function create_backend(ctx) {
  methods.get_ap_config = () => wireless_config(false,true);
  methods.get_radio_config = () => wireless_config(false,false);
  methods.get_smart_ap_config = () => {
-  let u = ctx.new_uci(), rs = radios(u), ssids = [], seen = {}, groups = {};
+  let u = ctx.new_uci(), rs = radios(u), ssids = [], seen = {}, groups = {}, dev_off = {};
+  u.foreach('wireless','wifi-device',(d) => { dev_off[d['.name']] = str(u,'wireless',d['.name'],'disabled') == '1'; });
   u.foreach('wireless','wifi-iface',(s) => {
    let ssid = s.ssid || '', key = s.key || '', net = s.network || 'lan', mode = s.mode || 'ap';
    if (!ssid || net != 'lan' || mode != 'ap') return;
    if (s.is_smart_ap == '1') {
-    if (!seen[ssid]) { let v = {ssid,encryption:s.encryption || 'none',key,network:net,radios:[]}; for (let k in ['hidden','disabled','isolate','bss_transition','ieee80211k','wnm_sleep_mode']) v[k] = s[k] || '0'; seen[ssid] = v; push(ssids,v); }
-    push(seen[ssid].radios,s.device);
+    if (!seen[ssid]) {
+     let v = {ssid,encryption:s.encryption || 'none',key,network:net,radios:[],bands:[]};
+     for (let k in ['hidden','isolate','bss_transition','ieee80211k','wnm_sleep_mode']) v[k] = s[k] || '0';
+     seen[ssid] = v; push(ssids,v);
+    }
+    // A radio can be down two ways: its iface is disabled, or the whole
+    // wifi-device is. Report both so the UI can name the real cause.
+    let dev = s.device || '', iface_off = s.disabled == '1', device_off = dev_off[dev] == true, band = null;
+    for (let b, r in rs) if (r.radio_sec == dev) { band = b; break; }
+    push(seen[ssid].radios, dev);
+    push(seen[ssid].bands, {device:dev, radio_sec:dev, band, iface_sec:s['.name'],
+     iface_disabled:iface_off, device_disabled:device_off, active:!iface_off && !device_off});
    } else {
     let k = ssid + '||' + key; if (!groups[k]) groups[k] = {ssid,key,interfaces:[]}; let v = iface(u,s['.name'],'0'); for (let b,r in rs) if (r.radio_sec == s.device) { v.band = b; break; } push(groups[k].interfaces,v);
    }
   });
+  // Roll the per-radio detail up to the SSID. The first section's `disabled`
+  // alone reads an SSID live on 5 GHz and dark on 2.4 GHz as fully disabled.
+  for (let v in ssids) {
+   let live = 0;
+   for (let b in v.bands) if (b.active) live++;
+   v.total_count = length(v.bands); v.active_count = live;
+   v.state = live == length(v.bands) ? 'active' : live == 0 ? 'disabled' : 'partial';
+   v.disabled = live == 0 ? '1' : '0';
+  }
   return {success:true,ssids,candidates:candidates(groups),radios:rs,wpad_mini:!!length(filter(ctx.lsdir('/usr/lib/opkg/info') || [],(f) => match(f,/^wpad-(basic|mini)/))),wpa3_supported:wpa3(),countries:COUNTRIES};
  };
 
@@ -151,7 +200,7 @@ export function create_backend(ctx) {
   if (rsec && device != rsec) die('Interface does not belong to the selected radio');
   if (guest && (str(u,'wireless',sec,'network') != 'guest_zone' || str(u,'wireless',sec,'mode') != 'ap')) die('Not a guest AP interface');
  }
- function validate_encryption(enc) { if (index(['none','psk','psk2','psk-mixed','sae'],enc) < 0) die('Unsupported wireless encryption'); }
+ function validate_encryption(enc) { if (index(['none','psk','psk2','psk-mixed','sae','sae-mixed','owe'],enc) < 0) die('Unsupported wireless encryption'); }
  function validate_ssid(ssid) { if (type(ssid) != 'string' || !length(ssid) || length(ssid) > 32 || (index(ssid,'\x00') >= 0 || match(ssid,/[[:cntrl:]]/))) die('SSID must contain 1 to 32 UTF-8 bytes without control characters'); }
  function validate_key(enc, key) {
   if (enc == 'none') return;
@@ -168,6 +217,20 @@ export function create_backend(ctx) {
    validate_radio(u,sec,a.band);
    for (let b, r in radios(u)) if (r.radio_sec == sec) {base_band = match(b,/^5g/) ? '5g' : b; break;}
    let htmode = p('htmode',base_band == '6g' ? 'HE80' : base_band == '5g' ? 'VHT80' : 'HT20'), tx = +p('txpower',''), country = uc(p('country',''));
+   // The joined client dictates channel and width for this phy, so a change here
+   // would be silently reverted by the supplicant. Refuse it and say why rather
+   // than writing a value that cannot take effect.
+   let wisp = radio(u,sec).wisp;
+   if (wisp != null) {
+    let want_ch = p('channel','auto');
+    if ('' + want_ch != (str(u,'wireless',sec,'channel') ?? 'auto')) die('Channel is locked: this radio is a Wi-Fi client on "' + (wisp.ssid || 'a network') + '" and follows its channel');
+    // Width may be narrowed on purpose (a narrower link is often steadier); only
+    // going wider than the AP can negotiate would be a setting that cannot take
+    // effect, so that is what gets refused.
+    let ap_width = wisp.width;
+    if (ap_width > 0 && width_of(htmode) > ap_width)
+     die('Width is limited to ' + ap_width + ' MHz: the access point "' + (wisp.ssid || 'a network') + '" only offers ' + ap_width + ' MHz');
+   }
    validate_radio_settings(u,sec,htmode,p('channel','auto'),p('txpower',''),country);
    u.set('wireless',sec,'htmode',htmode);
    if (base_band == '6g') u.delete('wireless',sec,'hwmode'); else u.set('wireless',sec,'hwmode',base_band == '5g' ? '11a' : '11g');
@@ -212,13 +275,48 @@ export function create_backend(ctx) {
   let u = ctx.new_uci(), p = (k,d) => param(a,k,d), ssid = p('ssid'), old = p('old_ssid'), candidate = p('is_candidate') == '1', enc = p('enc','psk2'), key = p('key','');
   if (ssid == null || ssid == '') return {success:false,message:'SSID is required'};
   validate_ssid(ssid); validate_encryption(enc);
+  // An enabled wifi-iface broadcasts nothing when its wifi-device is disabled.
+  // Restoring is opt-in so a plain edit never re-enables a radio behind the
+  // user's back.
+  let restore = p('restore_devices','0') == '1';
+  // Bands excepted from an enable. Only restore_devices lifts a radio flag.
+  let disabled_bands = null;
+  // radios() keys bands 2g/5g/5g_2/6g; the UI sends those names back.
+  if (a.disabled_bands != null) disabled_bands = filter(words('' + a.disabled_bands),
+   (b) => index(['2g','5g','5g_2','6g'], b) >= 0);
+  let restored = [];
+  function restore_device(sec) {
+   let dev = str(u,'wireless',sec,'device');
+   if (dev && u.get('wireless',dev) == 'wifi-device' && str(u,'wireless',dev,'disabled') == '1') {
+    u.delete('wireless',dev,'disabled');
+    if (index(restored,dev) < 0) push(restored,dev);
+   }
+  }
+  function band_of(sec) {
+   let dev = str(u,'wireless',sec,'device');
+   for (let b, r in radios(u)) if (r.radio_sec == dev) return b;
+   return null;
+  }
+  // True when this interface's band is excluded from the enable.
+  function bands_off(sec) {
+   if (type(disabled_bands) != 'array') return false;
+   let b = band_of(sec);
+   return b != null && index(disabled_bands, b) >= 0;
+  }
   function set_fields(sec, is_new) {
    u.set('wireless',sec,'ssid',ssid); u.set('wireless',sec,'encryption',enc);
    if (enc != 'none') u.set('wireless',sec,'key',key != '' ? key : str(u,'wireless',sec,'key') ?? ''); else if (!is_new) u.delete('wireless',sec,'key');
    for (let field in ['hidden','disabled','isolate']) { if (is_new) { if (p(field,'0') == '1') u.set('wireless',sec,field,'1'); } else toggle(u,'wireless',sec,field,p(field,'0')); }
+   // Per-band intent beats the SSID-wide value here.
+   if (type(disabled_bands) == 'array' && !is_new) {
+    let b = band_of(sec);
+    if (b != null) toggle(u,'wireless',sec,'disabled', index(disabled_bands,b) >= 0 ? '1' : '0');
+   }
    for (let field in ['ieee80211k','bss_transition']) { if (is_new) { if (p('roam','0') == '1') u.set('wireless',sec,field,'1'); } else toggle(u,'wireless',sec,field,p('roam','0')); }
    if (is_new) { if (p('wnm','0') == '1') u.set('wireless',sec,'wnm_sleep_mode','1'); } else toggle(u,'wireless',sec,'wnm_sleep_mode',p('wnm','0'));
    u.set('wireless',sec,'is_smart_ap','1');
+   // On means on: clear the radio flag too. Off leaves the radio alone.
+   if (p('disabled','0') == '0' && restore && !bands_off(sec)) restore_device(sec);
   }
   if ((old != null && old != '') || candidate) {
    let targets = [];
@@ -233,7 +331,33 @@ export function create_backend(ctx) {
    validate_key(enc,key);
    for (let b, r in rs) { let sec = free_section(u,'wireless',slug(ssid,15) + '_' + r.radio_sec); u.set('wireless',sec,'wifi-iface'); u.set('wireless',sec,'device',r.radio_sec); u.set('wireless',sec,'network','lan'); u.set('wireless',sec,'mode','ap'); set_fields(sec,true); }
   }
-  let saved = stage(u,'wireless'); return {success:saved,message:saved ? 'Smart AP settings saved.' : 'Failed to save.'};
+  let saved = stage(u,'wireless');
+  if (!saved) return {success:false,message:'Failed to save.'};
+  let message = 'Smart AP settings saved.';
+  if (length(restored)) message = 'Smart AP settings saved. Re-enabled radio' + (length(restored) > 1 ? 's ' : ' ') + join(', ', restored) + '.';
+  return {success:true,message,restored_devices:restored};
+ };
+ // Up or down a single band: clears both the iface and device flags.
+ methods.save_radio_enabled = (a) => {
+  let u = ctx.new_uci(), enabled = param(a,'enabled','1') == '1', touched = [], target = param(a,'target','both');
+  let iface_sec = param(a,'iface_sec',''), device_sec = param(a,'device_sec','');
+  if (index(['iface','device','both'], target) < 0) return {success:false,message:'Invalid restore target'};
+  if (!iface_sec && !device_sec) return {success:false,message:'A band or interface is required'};
+  if (device_sec) {
+   require_section(u,'wireless',device_sec,'wifi-device');
+   if (enabled) u.delete('wireless',device_sec,'disabled');
+   else u.set('wireless',device_sec,'disabled','1');
+   push(touched,device_sec);
+  }
+  if (iface_sec) {
+   require_section(u,'wireless',iface_sec,'wifi-iface');
+   if (enabled) u.delete('wireless',iface_sec,'disabled');
+   else u.set('wireless',iface_sec,'disabled','1');
+   push(touched,iface_sec);
+  }
+  let saved = stage(u,'wireless');
+  if (!saved) return {success:false,message:'Failed to save.'};
+  return {success:true,message:(enabled ? 'Enabled ' : 'Disabled ') + join(', ', touched) + '.',touched};
  };
  methods.delete_smart_ap = (a) => {
   let u = ctx.new_uci(), ssid = param(a,'ssid'); if (ssid == null || ssid == '') return {success:false,message:'SSID is required'};
@@ -453,7 +577,7 @@ export function create_backend(ctx) {
   if (s?.proto == null) {
    let objects = ctx.objects ? ctx.objects() ?? [] : [], protos = ['pppoe','dhcp','static','pppoa','pptp','l2tp','wwan','qmi','mbim','dhcpv6'];
    for (let obj in objects) {
-    let logical = match(obj,/^network\.interface\.(.+)$/)?.[1]; if (!logical || match(lc(logical),/^(loopback$|lan|br|wg)/)) continue;
+    let logical = match(obj,/^network\.interface\.(.+)$/)?.[1]; if (!logical || match(lc(logical),/^(loopback$|lan|br|wg|wisp_)/)) continue;
     let st = call(obj,'status',{}), proto = type(st?.proto) == 'string' ? lc(st.proto) : '';
     if (index(protos,proto) >= 0 && (st.l3_device ?? st.device ?? '') != '' && (st.device ?? st.l3_device ?? '') != '') {s = st; out.iface = logical; break;}
    }
@@ -472,6 +596,9 @@ export function create_backend(ctx) {
   if (out.proto == '') {let proto = str(u,'network',out.iface,'proto'); if (proto != null) out.proto = lc(proto) == 'dhcpv6' ? 'dhcp' : lc(proto);}
   return out;
  }
+ // dnsmasq options live in the first 'dnsmasq' section, which stock OpenWrt
+ // leaves anonymous.
+ function dnsmasq_sec(u) { let found = null; u.foreach('dhcp','dnsmasq',(s) => { if (found == null) found = s['.name']; }); return found; }
  function find_wan(u) {
   let info = wan_info(u); if (info.iface && u.get('network',info.iface) != null) return info.iface;
   let found = 'wan'; u.foreach('network','interface',(s) => {let n = s['.name']; if (n == 'loopback' || n == 'lan') return; if (n == 'wan') {found = n; return false;} if (match(n,/^wan/)) found = n;}); return found;
@@ -480,7 +607,7 @@ export function create_backend(ctx) {
  function wan_firewall(u, iface_, remove) {
   let sec = find_section(u,'firewall','zone',(s) => s.name == 'wan');
   if (!sec) { if (remove) return false; sec = u.add('firewall','zone'); set_options(u,'firewall',sec,{name:'wan',input:'REJECT',output:'ACCEPT',forward:'REJECT',masq:'1',mtu_fix:'1',network:iface_}); stage(u,'firewall'); return true; }
-  let nets = u.get('firewall',sec,'network') ?? []; if (type(nets) == 'string') nets = [nets];
+  let raw = u.get('firewall',sec,'network') ?? [], nets = type(raw) == 'array' ? raw : words('' + raw);
   let found = index(nets,iface_) >= 0;
   if (remove ? !found : found) return false;
   nets = remove ? filter(nets,(v) => v != iface_) : [...nets,iface_]; u.set('firewall',sec,'network',nets); stage(u,'firewall'); return true;
@@ -515,6 +642,13 @@ export function create_backend(ctx) {
   }
   if (ps != (str(u,'network','globals','packet_steering') ?? '0')) {if (u.get('network','globals') == null) u.set('network','globals','globals'); u.set('network','globals','packet_steering',ps);}
   let saved = stage(u,'network');
+  if (a.allservers != null) {
+   // Global dnsmasq switch: query every upstream resolver instead of just the
+   // first one that answers.
+   let sec = dnsmasq_sec(u); if (sec == null) sec = u.add('dhcp','dnsmasq');
+   if (pbool(a,'allservers')) u.set('dhcp',sec,'allservers','1'); else u.delete('dhcp',sec,'allservers');
+   if (saved) saved = stage(u,'dhcp');
+  }
   if (saved) {wan_firewall(u,iface_,false); if (action == 'created') wan_firewall(u,'wan6',false); else if (action == 'removed') wan_firewall(u,'wan6',true);}
   // No live link/DNS mutations. Safe apply and confirmation own activation.
   return {success:saved,restarted:false,lan_restarted:false,message:saved ? 'WAN settings saved.' : 'Failed to save.'};
@@ -551,6 +685,360 @@ export function create_backend(ctx) {
   for (let pattern in [/^wan$/,/^wan/,/^eth0$/,/^eth/,/.*/]) for (let dev in phys) if (!lan[dev] && match(dev,pattern)) return dev;
   return phys[0] ?? '';
  }
+ // A phy has one channel, so a joined station drags the local AP with it; the
+ // wisp_* interface name marks the only wifi-iface this feature may touch.
+ const WISP_SECURITY = { open:'none', wpa2:'psk2', wpa3:'sae', mixed:'sae-mixed' };
+ function iface_devices(s) { let d = s.device; return type(d) == 'array' ? d : d == null ? [] : ['' + d]; }
+ function iface_network(s) { let n = s.network; return type(n) == 'array' ? (n[0] ?? '') : n == null ? '' : '' + n; }
+ function wisp_iface(u, radio) {
+  let found = null;
+  u.foreach('wireless','wifi-iface',(s) => {
+   if (found != null || s.mode != 'sta' || index(iface_devices(s),radio) < 0) return;
+   if (match(iface_network(s),/^wisp(_|$)/)) found = s['.name'];
+  });
+  return found;
+ }
+ // A joined station is the live uplink while the cable is disabled.
+function wisp_live(u) {
+  let wan = find_wan(u);
+  if (str(u,'network',wan,'disabled') != '1') return '';
+  for (let band, r in radios(u)) {
+   let sta = wisp_iface(u, r.radio_sec);
+   if (sta == null) continue;
+   let netname = iface_network({network:str(u,'wireless',sta,'network') ?? ''});
+   if (netname == '') continue;
+   let st = call('network.interface.' + netname, 'status', {});
+   if (st?.up === true) return netname;
+  }
+  return '';
+}
+function security_from_uci(enc) {
+  for (let name, value in WISP_SECURITY) if (value == enc) return name;
+  return 'unknown';
+ }
+ // iwinfo reports the AKM suites, not a policy: derive both the join mode and
+ // the sentence the picker shows from the same record.
+ function scan_security(enc) {
+  if (type(enc) != 'object' || enc.enabled !== true) return {security:'open',enterprise:false,label:'Open'};
+  let akms = map(type(enc.authentication) == 'array' ? enc.authentication : [],(a) => lc('' + a));
+  let wpa = map(type(enc.wpa) == 'array' ? enc.wpa : [],(w) => int(w));
+  let enterprise = !!length(filter(akms,(a) => match(a,/eap|802\.1x/)));
+  let cipher = join('/', uniq(map(type(enc.ciphers) == 'array' ? enc.ciphers : [],(c) => uc('' + c))));
+  let has3 = index(wpa,3) >= 0, has2 = index(wpa,2) >= 0, has1 = index(wpa,1) >= 0;
+  let security = has3 && has2 ? 'mixed' : has3 ? 'wpa3' : has2 ? 'wpa2' : has1 ? 'wpa' : 'unknown';
+  let names = { wpa1:'WPA', wpa2:'WPA2', wpa3:'WPA3', mixed:'WPA2/WPA3' };
+  let label = enterprise ? 'Enterprise (802.1X)' : (names[security] ?? 'Unknown');
+  if (index(akms,'sae') >= 0 && security == 'wpa2') { security = 'wpa3'; label = 'WPA3'; }
+  if (!enterprise && index(akms,'owe') >= 0) label = 'Enhanced Open (OWE)';
+  else if (!enterprise && length(cipher)) label = label + ' (' + cipher + ')';
+  return {security,enterprise,label};
+ }
+ function scan_width(r) {
+  let ht = r?.ht_operation, vht = r?.vht_operation, width = 0;
+  let raw = type(vht?.channel_width) in ['int','double'] ? int(vht.channel_width) : 0;
+  if (raw == 80 || raw == 160 || raw == 320) width = raw;
+  else if (type(ht?.channel_width) in ['int','double']) {
+   let hw = int(ht.channel_width);
+   if (hw == 2040 || hw == 40) width = 40;
+   else if (hw == 20) width = 20;
+  }
+  return width;
+ }
+ function scan_band(r) {
+  let mhz = int(r?.mhz ?? 0);
+  if (mhz >= 5925 && mhz < 7125) return '6g';
+  if (mhz >= 4900 && mhz < 5925) return '5g';
+  if (mhz >= 2400 && mhz < 2500) return '2g';
+  let band = int(r?.band ?? 0);
+  if (band == 5) return '5g';
+  if (band == 2) return '2g';
+  return '';
+ }
+ // A single sweep is lossy: sweep a few times and merge by BSSID.
+ const SCAN_PASSES = 3;
+ // One pass may overrun, so stop well inside the 20 s RPC timeout.
+ const SCAN_BUDGET = 10;
+ function scan_pass(device, networks, seen) {
+  let reply = call('iwinfo','scan',{device});
+  if (type(reply?.results) != 'array') return false;
+  for (let entry in reply.results) {
+   if (!match('' + (entry.bssid ?? ''),/^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$/)) continue;
+   let bssid = lc(entry.bssid), signal = int(entry.signal ?? -100), ssid = type(entry.ssid) == 'string' ? entry.ssid : '';
+   if (seen[bssid] != null) {
+    if (signal > seen[bssid].signal) seen[bssid].signal = signal;
+    continue;
+   }
+   let sec = scan_security(entry.encryption);
+   seen[bssid] = {
+    ssid, hidden:ssid == '', bssid, band:scan_band(entry), channel:int(entry.channel ?? 0), mhz:int(entry.mhz ?? 0),
+    signal, quality:int(entry.quality ?? 0), quality_max:int(entry.quality_max ?? 0), mode:'' + (entry.mode ?? ''),
+    width:scan_width(entry), security:sec.security, enterprise:sec.enterprise, security_label:sec.label
+   };
+   push(networks, seen[bssid]);
+  }
+  return true;
+ }
+ function scan_elapsed(start) {
+  let now = clock();
+  return (now[0] - start[0]) + (now[1] - start[1]) / 1000000;
+ }
+ function scan_aps(device) {
+  let networks = [], seen = {}, ok = false, start = clock();
+  for (let pass = 0; pass < SCAN_PASSES; pass++) {
+   let before = length(networks);
+   if (!scan_pass(device, networks, seen)) break;
+   ok = true;
+   // A pass that adds nothing means the list is complete.
+   if (pass > 0 && length(networks) == before) break;
+   if (scan_elapsed(start) > SCAN_BUDGET) break;
+  }
+  // A busy radio, a driver mid-reload or an expired request all return null. An
+  // empty list would read as "no networks nearby", which hides the real fault.
+  if (!ok) die('The wireless driver did not return a scan result; wait a few seconds and scan again');
+  sort(networks,(a,b) => (b.signal - a.signal) || (a.channel - b.channel) || (a.bssid < b.bssid ? -1 : a.bssid > b.bssid ? 1 : 0));
+  return networks;
+ }
+ // Two scans of one phy at once abort one of them; serialise per phy.
+ function scan_locked(device, fn) {
+  let guard = null;
+  try {
+   if (ctx.open) {
+    ctx.mkdir ? ctx.mkdir('/tmp/easy_setup', 0700) : null;
+    guard = ctx.open('/tmp/easy_setup/scan.' + device + '.guard','ae',0600);
+   }
+  } catch (e) { guard = null; }
+  if (guard && !guard.lock('x')) { guard.close(); guard = null; }
+  let result;
+  try { result = fn(); }
+  catch (e) { if (guard) guard.close(); die(e.message); }
+  if (guard) guard.close();
+  return result;
+ }
+ // The scan wants a phy, not one of its interfaces: a phy has one channel and
+ // its own AP interface only scans the channel it is already sitting on.
+ function scan_device(radio) {
+  return call('iwinfo','info',{device:radio})?.phy ?? radio;
+ }
+ methods.scan_aps = (a) => {
+  let u = ctx.new_uci(), radio = param(a,'radio','');
+  require_section(u,'wireless',radio,'wifi-device');
+  let device = scan_device(radio);
+  // iwinfo takes a radio name or an interface name; anything else must not
+  // reach a shell-free ubus call with attacker-chosen content.
+  if (!match(device,/^[A-Za-z0-9_.:-]{1,15}$/)) die('Invalid scan device');
+  let bands = (call('iwinfo','info',{device:device})?.htmodes ?? []);
+  let networks = scan_locked(device,() => scan_aps(device));
+  return {success:true,radio_sec:radio,device,scanned_at:time(),count:length(networks),aps:networks,htmodes:bands};
+ };
+// Only the lines of the current attempt count; an older failure must not decide a new join.
+function wisp_fail_reason(ifname) {
+  if (ifname == '') return '';
+  let lines = split(ctx.exec('logread') ?? '', '\n');
+  for (let i = length(lines) - 1; i >= 0; i--) {
+    let l = lines[i];
+    if (index(l, ifname) < 0) continue;
+    if (match(l, /Preparing interface: |Remove interface |SME: Trying to authenticate/)) return '';
+    if (match(l, /CTRL-EVENT-CONNECTED|Key negotiation completed/)) return '';
+    if (match(l, /CTRL-EVENT-SSID-TEMP-DISABLED|reason=CONN_FAILED|WRONG_KEY|4-Way Handshake failed/)) return 'wrong_password';
+  }
+  return '';
+}
+// The station is the chosen uplink while it is enabled and the cable is off.
+function wisp_configured(u) {
+  let wan = find_wan(u);
+  if (str(u,'network',wan,'disabled') != '1') return false;
+  for (let band, r in radios(u)) {
+    let sta = wisp_iface(u, r.radio_sec);
+    if (sta != null && str(u,'wireless',sta,'disabled') != '1') return true;
+  }
+  return false;
+}
+function wisp_verdict(u, radio) {
+  let sta = wisp_iface(u, radio);
+  if (sta == null) return {state:'missing'};
+  let netname = iface_network({network:str(u,'wireless',sta,'network') ?? ''});
+  let live = netname != '' ? call('network.interface.' + netname,'status',{}) : null;
+  if (live?.up === true) return {state:'connected'};
+  let ws = call('network.wireless','status',{}) ?? {}, ifname = '';
+  for (let i in type(ws[radio]?.interfaces) == 'array' ? ws[radio].interfaces : [])
+    if (i.section == sta) ifname = i.ifname ?? '';
+  let reason = wisp_fail_reason(ifname);
+  if (reason != '') return {state:'failed', reason};
+  return {state:'pending'};
+}
+ function wisp_config() {
+  let u = ctx.new_uci(), ws = call('network.wireless','status',{}), out = [], rs = radios(u);
+  // The cable is only a separate uplink; the Wi-Fi client replaces it, so the
+  // panel reports whether it is still in service rather than a metric ordering.
+  let wan = find_wan(u), wan_disabled = str(u,'network',wan,'disabled') == '1';
+  for (let band, r in rs) {
+   let sta = wisp_iface(u,r.radio_sec), ap_channel = str(u,'wireless',r.radio_sec,'channel') ?? 'auto', ap_ifname = '';
+   for (let i in type(ws?.[r.radio_sec]?.interfaces) == 'array' ? ws[r.radio_sec].interfaces : []) if (i.mode == 'ap') ap_ifname = i.ifname ?? '';
+   let rec = {radio_sec:r.radio_sec,band,radio_disabled:str(u,'wireless',r.radio_sec,'disabled') == '1',ap_channel,ap_ifname,enabled:false};
+   if (sta != null) {
+    let netname = iface_network({network:str(u,'wireless',sta,'network') ?? ''}), live = netname != '' ? call('network.interface.' + netname,'status',{}) : null;
+    rec.iface_sec = sta; rec.enabled = str(u,'wireless',sta,'disabled') != '1';
+    rec.ssid = str(u,'wireless',sta,'ssid') ?? ''; rec.bssid = lc(str(u,'wireless',sta,'bssid') ?? '');
+    rec.security = security_from_uci(str(u,'wireless',sta,'encryption') ?? 'none');
+    rec.has_key = (str(u,'wireless',sta,'key') ?? '') != '';
+    rec.network = netname; rec.connected = live?.up === true;
+    if (rec.enabled) { let v = wisp_verdict(u, r.radio_sec); rec.state = v.state; if (v.reason != null) rec.reason = v.reason; }
+    rec.ipaddr = live?.['ipv4-address']?.[0]?.address ?? '';
+    rec.gateway = live?.route?.[0]?.nexthop ?? '';
+    rec.mtu = str(u,'network',netname,'mtu') ?? '';
+    rec.peer_dns = str(u,'network',netname,'peerdns') != '0';
+    rec.dns = words(str(u,'network',netname,'dns') ?? '');
+    if (rec.enabled) {
+     let ifname = ''; for (let i in type(ws?.[r.radio_sec]?.interfaces) == 'array' ? ws[r.radio_sec].interfaces : []) if (i.section == sta) ifname = i.ifname ?? '';
+     let info = ifname != '' ? call('iwinfo','info',{device:ifname}) : null;
+     if (info?.signal != null) rec.signal = int(info.signal);
+     if (info?.channel != null) rec.live_channel = int(info.channel);
+    }
+   }
+   push(out,rec);
+  }
+  return {success:true,radios:out,wan_iface:wan,wan_disabled};
+ };
+ methods.get_wisp_config = () => wisp_config();
+
+methods.verify_wisp = (a) => {
+  let radio = param(a,'radio_sec','');
+  require_section(ctx.new_uci(), 'wireless', radio, 'wifi-device');
+  let u = ctx.new_uci(), v = wisp_verdict(u, radio);
+  if (v.state == 'missing') return {success:true, state:'missing'};
+  if (v.state == 'failed') return {success:true, state:'failed', reason:v.reason};
+  return {success:true, state:v.state};
+};
+  function wisp_htmode(current, width) {
+  let prefix = match(current,/^(EHT|HE|VHT|HT)/)?.[1] ?? 'HT';
+  if (prefix == 'HT') return index([20,40],width) >= 0 && width != int(match(current,/([0-9]+)$/)?.[1] ?? 20) ? 'HT' + width : null;
+  let cap = prefix == 'VHT' || prefix == 'HE' ? 160 : 320;
+  if (index([20,40,80,160,320],width) < 0 || width > cap) return null;
+  return prefix + width;
+ }
+ // trial proves the password, commit moves the radio and takes the cable away.
+methods.save_wisp = (a) => {
+  let u = ctx.new_uci(), p = (k,d) => param(a,k,d), radio = p('radio_sec',''), ssid = p('ssid',''), bssid = lc(p('bssid',''));
+  let security = p('security',''), key = p('key',''), channel = p('channel',''), width = p('width',''), rule = p('rule','exact');
+  let phase = p('phase','commit');
+  if (index(['trial','commit'],phase) < 0) die('Invalid join phase');
+  let trial = phase == 'trial';
+  require_section(u,'wireless',radio,'wifi-device');
+  if (index(['exact','freq'],rule) < 0) die('Invalid channel rule');
+  validate_ssid(ssid);
+  if (WISP_SECURITY[security] == null) die('This access point uses a security mode Easy Setup cannot join');
+  if (bssid != '' && !match(bssid,/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/)) die('Invalid access point address');
+  if (type(channel) != 'string' || !match(channel,/^[0-9]{1,3}$/)) die('Select an access point to copy its channel');
+  let enc = WISP_SECURITY[security];
+  if ((security == 'wpa3' || security == 'mixed') && !wpa3()) die('WPA3 is not supported by the installed wireless driver');
+  validate_key(enc,key);
+  let mtu = match(p('mtu',''),/^\s*(\d*)\s*$/)?.[1] ?? '';
+  if (mtu != '' && (int(mtu) < 576 || int(mtu) > 1500)) die('Invalid MTU');
+  let netname = 'wisp_' + radio;
+  if (u.get('network',netname) != null && (u.get('network',netname) != 'interface' || str(u,'network',netname,'proto') != 'dhcp')) die('Interface ' + netname + ' is already in use');
+  let sta = wisp_iface(u,radio);
+  if (sta != null) {
+   require_section(u,'wireless',sta,'wifi-iface');
+   let current = iface_network({network:str(u,'wireless',sta,'network') ?? ''});
+   if (current != '' && current != netname) die('This station interface is used by another network');
+  }
+  if (sta == null) sta = free_section(u,'wireless','wisp_' + radio);
+  // The scan reports the AP's channel; the radio must be able to use it.
+  let before = str(u,'wireless',radio,'channel') ?? 'auto', freqs = call('iwinfo','freqlist',{device:scan_device(radio)})?.results ?? [];
+  if (!match(p('width','0'),/^[0-9]+$/)) die('Invalid channel width');
+  let dfs = false;
+  if (length(freqs)) {
+   let match_freq = filter(freqs,(f) => f.channel == int(channel));
+   if (!length(match_freq)) die('Channel ' + channel + ' is not available on this radio');
+   dfs = !!length(filter(match_freq,(f) => f.restricted === true || f.restricted === 1 || f.dfs === true));
+  }
+  let radio_channel_changed = before != channel, htmode_changed = false;
+  let current_htmode = str(u,'wireless',radio,'htmode') ?? '';
+  // The phy follows the AP's channel by itself; only commit writes it.
+  if (!trial) {
+   if (radio_channel_changed) u.set('wireless',radio,'channel',channel);
+   if (rule == 'exact' && int(width) > 0 && current_htmode != '') {
+    let next = wisp_htmode(current_htmode,int(width));
+    if (next != null && next != current_htmode) { u.set('wireless',radio,'htmode',next); htmode_changed = true; }
+   }
+  }
+  // An off radio cannot associate; remember to switch it back off later.
+  let radio_enabled = false, radio_was_off = false;
+  if (str(u,'wireless',radio,'disabled') == '1') { u.delete('wireless',radio,'disabled'); radio_enabled = true; radio_was_off = true; }
+  else if (str(u,'network',netname,'wisp_radio_was_off') == '1') radio_enabled = true;
+  if (u.get('network',netname) == null) { u.set('network',netname,'interface'); u.set('network',netname,'proto','dhcp'); }
+  if (radio_was_off) u.set('network',netname,'wisp_radio_was_off','1');
+  // The L2 device comes from the wifi-iface's `network` association; a device
+  // alias like `@radio1` would name a network interface that does not exist.
+  u.delete('network',netname,'device');
+  let wan = find_wan(u);
+  if (trial) {
+   // A high metric keeps the cable's default route while the key is unproven.
+   u.set('network',netname,'metric','1000');
+  } else {
+   if (mtu != '') u.set('network',netname,'mtu',mtu); else u.delete('network',netname,'mtu');
+   if (a.peer_dns != null) u.set('network',netname,'peerdns',pbool(a,'peer_dns') ? '1' : '0');
+   let dns = join(' ',filter(map(split(p('dns',''),','),(v) => trim(v)),(s) => s != ''));
+   if (dns != '') { for (let server in words(dns)) if (!valid_ipv4(server) && !valid_ipv6(server)) die('Invalid DNS server'); u.set('network',netname,'dns',dns); } else u.delete('network',netname,'dns');
+   // The chosen protocol is the internet connection, exactly like the OEM page:
+   // no metric juggling and no second uplink. Keeping the cable as a higher
+   // metric backup is a separate feature, not part of this panel.
+   if (wan != netname) {
+    // Only a cable we switched off may be switched back on later.
+    if (str(u,'network',wan,'disabled') != '1') u.set('network',netname,'wisp_disabled_wan','1');
+    else u.delete('network',netname,'wisp_disabled_wan');
+    u.set('network',wan,'disabled','1');
+   }
+   u.delete('network',netname,'metric');
+   u.delete('network',netname,'wisp_prev_wan_metric');
+   // Remember the AP's width: the operator may narrow the radio afterwards, so the
+   // limit must not be re-read from the (possibly narrowed) radio htmode.
+   let ap_width = int(width) > 0 ? int(width) : 0;
+   if (ap_width > 0) u.set('network',netname,'wisp_ap_width','' + ap_width); else u.delete('network',netname,'wisp_ap_width');
+  }
+  u.set('wireless',sta,'wifi-iface'); u.set('wireless',sta,'device',radio); u.set('wireless',sta,'mode','sta');
+  u.set('wireless',sta,'network',netname); u.set('wireless',sta,'ssid',ssid); u.set('wireless',sta,'encryption',enc);
+  u.delete('wireless',sta,'disabled');
+  if (enc != 'none' && key != '') u.set('wireless',sta,'key',key); else if (enc == 'none') u.delete('wireless',sta,'key');
+  if (bssid != '') u.set('wireless',sta,'bssid',bssid); else u.delete('wireless',sta,'bssid');
+  u.delete('wireless',sta,'is_smart_ap');
+  let saved = stage(u,'wireless') && stage(u,'network');
+  if (!saved) return {success:false,message:'Failed to save.'};
+  if (trial) return {success:true,phase:'trial',iface_sec:sta,network:netname,radio_enabled,message:'Wi-Fi client staged.'};
+  wan_firewall(u,netname,false);
+  return {success:true,phase:'commit',iface_sec:sta,network:netname,
+   channel_change:radio_channel_changed ? {from:before,to:channel,dfs} : null,
+   htmode_change:htmode_changed ? {from:current_htmode,to:str(u,'wireless',radio,'htmode')} : null,
+   radio_enabled,disabled_wan:wan != netname ? wan : null,message:'Wi-Fi client saved.'};
+ };
+ methods.delete_wisp = (a) => {
+  let u = ctx.new_uci(), radio = param(a,'radio_sec','');
+  require_section(u,'wireless',radio,'wifi-device');
+  let sta = wisp_iface(u,radio);
+  if (sta == null) return {success:false,message:'No Wi-Fi client is configured on this radio'};
+  let netname = iface_network({network:str(u,'wireless',sta,'network') ?? ''});
+  let restore_radio = netname != '' && str(u,'network',netname,'wisp_radio_was_off') == '1';
+  let restore_wan = netname != '' && str(u,'network',netname,'wisp_disabled_wan') == '1';
+  u.delete('wireless',sta);
+  if (restore_radio) u.set('wireless',radio,'disabled','1');
+  let saved = stage(u,'wireless');
+  if (netname != '') {
+   // Only a network nothing else references may go; the zone entry goes with it.
+   let shared = false;
+   u.foreach('wireless','wifi-iface',(s) => { if (iface_network(s) == netname) shared = true; });
+   if (!shared && u.get('network',netname) == 'interface') {
+    u.delete('network',netname);
+    if (stage(u,'network')) {
+     wan_firewall(u,netname,true);
+     // A cable the operator disabled themselves stays off.
+     let wan = find_wan(u);
+     if (restore_wan && wan != netname) u.delete('network',wan,'disabled');
+     stage(u,'network');
+    }
+   }
+  }
+  return {success:saved,message:saved ? 'Wi-Fi client disconnected.' : 'Failed to disconnect.'};
+ };
  function wan_devices(info,iface_,configured) { return uniq(filter(['ppp0','pppoe-' + iface_,'ppp1',info.l3_device,info.phys_device,configured,iface_,'eth1','eth0.2','eth0'],(s) => s != null && s != '')); }
  function first_value(devs, field, fallback, mac) { for (let dev in devs) {let v = read('/sys/class/net/' + dev + '/' + field); if (v != null && v != '' && (!mac || v != '00:00:00:00:00:00')) return mac ? uc(v) : v;} return fallback; }
  methods.get_config = (a) => {
@@ -560,7 +1048,7 @@ export function create_backend(ctx) {
   if (ip == '-' && (ctx.bus_available === false || live?.up !== true)) ip = read('/tmp/network/interface/' + iface_ + '/ipaddr') ?? read('/tmp/network/interface/' + iface_ + '/address') ?? '-';
   if (gateway == '-') gateway = routes().gateway ?? '-';
   if (proto == 'static' && ctx.bus_available === false) {if (ip == '-' && (get('ipaddr') ?? '') != '') ip = get('ipaddr'); if (gateway == '-' && (get('gateway') ?? '') != '') gateway = get('gateway');}
-  let out = {iface:iface_,proto,mtu:get('mtu') ?? '',dns:words(get('dns') ?? ''),peerdns:get('peerdns') != '0',device:configured != '' ? configured : info.phys_device,detected_wan:detected_port(u,configured),wan_configured:(get('proto') ?? '') != '' || info.l3_device != '' || info.phys_device != '',flow_offload:false,hw_flow_offload:false,packet_steering:'0',wan_ipv6:ipv6_on(get('ipv6')),lan_ipv6:ipv6_on(str(u,'network','lan','ipv6')),live_ip:ip,live_gw:gateway,live_mtu:first_value(devs,'mtu','',false),live_mac:first_value(devs,'address','-',true),mac:get('macaddr') ?? ''};
+  let out = {iface:iface_,proto,mtu:get('mtu') ?? '',dns:words(get('dns') ?? ''),peerdns:get('peerdns') != '0',device:configured != '' ? configured : info.phys_device,detected_wan:detected_port(u,configured),wan_configured:(get('proto') ?? '') != '' || info.l3_device != '' || info.phys_device != '',flow_offload:false,hw_flow_offload:false,packet_steering:'0',allservers:(str(u,'dhcp',dnsmasq_sec(u),'allservers') ?? '0') == '1',wan_ipv6:ipv6_on(get('ipv6')),lan_ipv6:ipv6_on(str(u,'network','lan','ipv6')),live_ip:ip,live_gw:gateway,live_mtu:first_value(devs,'mtu','',false),live_mac:first_value(devs,'address','-',true),mac:get('macaddr') ?? '',live_proto:wisp_live(u) != '' ? 'wisp' : proto,wisp_configured:wisp_configured(u)};
   for (let field in ['ipaddr','netmask','gateway','username','password']) out[field] = get(field) ?? '';
   u.foreach('firewall','defaults',(s) => {out.flow_offload = s.flow_offloading == '1' || s.flow_offloading === true; out.hw_flow_offload = s.flow_offloading_hw == '1' || s.flow_offloading_hw === true; return false;});
   let ps = u.get('network','globals','packet_steering'); if (ps == '1' || ps == '2') out.packet_steering = ps;
@@ -594,6 +1082,8 @@ export function create_backend(ctx) {
    if (live.proto != null && live.proto != '') {proto = lc(live.proto); if (proto == 'dhcpv6') proto = 'dhcp';}
    v6status(live);
   }
+  let wisp_on = wisp_configured(u);
+  if (wisp_live(u) != '') proto = 'wisp';
   if (u.get('network','wan6') != null) {let w6 = call('network.interface.wan6','status',{}); if (w6?.up) {let address = w6['ipv6-address']?.[0]?.address; if (address != null && address != '') v6ip = address; for (let r in w6.route ?? []) if (index(['::','::/0'],r.target ?? '') >= 0 && r.nexthop != null && r.nexthop != '') {v6gw = r.nexthop; break;}}}
   if (ip == 'N/A' && (!available || live?.up !== true)) ip = read('/tmp/network/interface/' + iface_ + '/ipaddr') ?? read('/tmp/network/interface/' + iface_ + '/address') ?? ip;
   if (gateway == 'N/A') gateway = routes().gateway ?? gateway;
@@ -613,12 +1103,14 @@ export function create_backend(ctx) {
   if (!length(dns4)) for (let d in words(get('dns') ?? '')) {if (!seen[d]) {seen[d] = true; push(dns4,d);} if (length(dns4) >= 2) break;}
   let port = wan_port(u,iface_,info), cached = ctx.connectivity(info.l3_device != '' ? info.l3_device : info.phys_device), internet = cached.internet ?? 'pending', pending = cached.internet_pending ?? cached.pending ?? internet == 'pending';
   let out = {proto,iface:iface_,ip,gateway,state,rx,tx,dns:join(',  ',dns4),mtu:first_value(devs,'mtu','-',false),mac:first_value(devs,'address','-',true),wan_port:port,internet,uptime:uptime(live?.uptime),peerdns:get('peerdns') != '0',cfg_dns:words(get('dns') ?? ''),ipv6_enabled:ipv6_on(get('ipv6')) || u.get('network','wan6') != null,ipv6_ip:v6ip,ipv6_gw:v6gw,ipv6_dns:join(',  ',dns6),internet_pending:pending,internet_stale:cached.internet_stale ?? cached.stale ?? false,internet_checked_at:cached.internet_checked_at ?? cached.checked_at ?? 0};
-  if (internet == 'offline' && !pending && port != 'not_configured') {
+  // The cable's DHCP error is meaningless while the Wi-Fi client is the uplink.
+  if (internet == 'offline' && !pending && port != 'not_configured' && !wisp_on) {
    if (proto == 'pppoe') {let state = read('/sys/class/net/ppp0/operstate'); out.conn_error = auth_error() ? 'pppoe_auth' : state == null || state == 'down' || state == '' ? 'pppoe_link' : 'no_internet';}
    else if (proto == 'dhcp') out.conn_error = index(['N/A','','-'],ip) < 0 && !match(ip,/^169\.254\./) ? 'no_internet' : 'dhcp_timeout';
    else if (proto == 'static') out.conn_error = index(['N/A','','-'],ip) < 0 ? 'static_no_route' : 'no_internet';
    else out.conn_error = 'no_internet';
   }
+  out.wisp_configured = wisp_on;
   return out;
  };
  function capabilities(ws, rsec, high_band, gen) {
@@ -668,18 +1160,20 @@ export function create_backend(ctx) {
   return out;
  };
  methods.reconnect_wan = () => {let iface_ = find_wan(ctx.new_uci()); ctx.exec('ifdown ' + shell_quote(iface_) + ' && ifup ' + shell_quote(iface_) + ' 2>/dev/null &'); return {success:true,message:'WAN reconnecting...'};};
- // Validate the native worker boundary too: direct calls are not protected
- // by rpcd's signature type checks. Missing optional fields keep old defaults;
- // explicitly malformed values must never be coerced to a different setting.
+ // Direct calls bypass rpcd's signature checks, so re-validate here. Missing
+ // optional fields keep their defaults; malformed values are rejected, never
+ // coerced.
  let string_args = {
   save_wan:'proto device mtu mac username password ipaddr netmask gateway dns packet_steering',
   save_wireless:'save_type band radio_sec iface_sec ssid enc key hidden iface_disabled dev_disabled roam isolate wnm channel htmode txpower country noscan',
   delete_iface:'iface_sec', save_offload:'', save_pkt_steering:'packet_steering',
-  save_smart_ap:'old_ssid ssid enc key hidden disabled isolate roam wnm', delete_smart_ap:'ssid',
+  save_smart_ap:'old_ssid ssid enc key hidden disabled isolate roam wnm restore_devices disabled_bands', delete_smart_ap:'ssid',
   save_guest:'band radio_sec iface_sec ssid enc key hidden disabled isolate roam wnm ipaddr',
+  save_radio_enabled:'target iface_sec device_sec enabled',
   delete_guest_band:'iface_sec radio_sec', fix_guest_dependencies:'',
+  scan_aps:'radio', save_wisp:'radio_sec ssid bssid security key channel width rule mtu dns phase', delete_wisp:'radio_sec',
  };
- let bool_args = {save_wan:'peerdns wan_ipv6 lan_ipv6',save_offload:'flow_offload hw_flow_offload',save_smart_ap:'is_candidate'};
+ let bool_args = {save_wan:'peerdns wan_ipv6 lan_ipv6 allservers',save_offload:'flow_offload hw_flow_offload',save_smart_ap:'is_candidate',save_wisp:'peer_dns'};
  for (let method, fields in string_args) {
   let name = method, handler = methods[method], strings = words(fields), bools = words(bool_args[method] ?? '');
   methods[method] = (args) => {
@@ -688,7 +1182,7 @@ export function create_backend(ctx) {
     if (index(strings,field) >= 0 && type(value) != 'string') return {success:false,message:'Invalid parameter type: ' + field};
     if (index(strings,field) >= 0 && (index(value,'\x00') >= 0 || match(value,/[[:cntrl:]]/))) return {success:false,message:'Invalid control character in ' + field};
     if (index(bools,field) >= 0 && type(value) != 'bool' && value !== '0' && value !== '1') return {success:false,message:'Invalid boolean parameter: ' + field};
-    if (index(strings,field) >= 0 && index(['hidden','iface_disabled','dev_disabled','disabled','roam','isolate','wnm','noscan'],field) >= 0 && value != '0' && value != '1') return {success:false,message:'Invalid boolean parameter: ' + field};
+    if (index(strings,field) >= 0 && index(['hidden','iface_disabled','dev_disabled','disabled','roam','isolate','wnm','noscan','restore_devices'],field) >= 0 && value != '0' && value != '1') return {success:false,message:'Invalid boolean parameter: ' + field};
     if (field == 'packet_steering' && index(['0','1','2'],value) < 0) return {success:false,message:'Invalid packet steering value'};
    }
    if ((name == 'save_guest' || name == 'save_smart_ap' || (name == 'save_wireless' && (args.save_type ?? 'iface') != 'radio')) && args.enc == null) return {success:false,message:'An explicit encryption mode is required'};

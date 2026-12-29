@@ -1,5 +1,5 @@
 #tabmenu{display:none!important}
-/* ── CSS variables — dark by default, .theme-light overrides ── */
+/* dark by default; .theme-light overrides every variable */
 :root {
   color-scheme: dark;
   --text:        rgba(255,255,255,0.85);
@@ -145,9 +145,8 @@
 .nc-card-body{padding:16px}
 .nc-hr{border:none;border-top:1px solid var(--border-sub)}
 
-/* SSID cards have a faint tint to distinguish from the radio card */
+/* each card kind gets its own tint */
 .nc-card.ssid-card{background:var(--ssid-card-bg)}
-/* Radio settings card has a different subtle tint */
 .nc-card.radio-card{background:var(--radio-card-bg)}
 .radio-card-divider{display:flex;align-items:center;gap:10px;margin:6px 0 10px;color:var(--text-muted);font-size:.70rem;font-weight:600;text-transform:uppercase;letter-spacing:.06em}
 .radio-card-divider::before,.radio-card-divider::after{content:"";flex:1;height:1px;background:var(--border)}
@@ -175,7 +174,6 @@
 .req{color:#e05a52;font-weight:700;margin-left:2px}
 .theme-light .field-error-msg{color:#b33329}
 
-/* ── Custom select widget ─────────────────────────────────────────── */
 .csel-wrap{position:relative}
 .nf-has-select{width:100%}
 .csel{height:39px;display:flex;align-items:center;padding:0 36px 0 13px;border:1px solid var(--border);border-radius:10px;font-size:.84rem;color:var(--text-strong);background:var(--bg-input);cursor:pointer;user-select:none;transition:border-color .18s,box-shadow .18s,background .18s;position:relative}
@@ -215,6 +213,42 @@
 .dns-rm-btn{position:absolute;right:4px;top:12px;transform:translateY(-50%);display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;border-radius:3px;border:none;background:transparent;color:var(--text-muted);cursor:pointer;padding:0;transition:color .15s}
 .dns-rm-btn:hover{color:#f07070}
 .theme-light .dns-rm-btn:hover{color:#b33329}
+
+/* Use Peer DNS on top; the override block below only expands when it's off */
+/* .nf caps every field at 420px; this group is a full-width row of controls. */
+/* Layout: Use Peer DNS on top, then the override block on the left with
+   Query All DNS Servers beside it on the right. The DOM order is the mobile
+   order (peer, override, all-servers), so stacking keeps a sensible sequence. */
+.dns-group{gap:8px;max-width:none;display:grid;grid-template-columns:1fr 1fr;align-items:start}
+/* Left column holds Use Peer DNS with the override block directly beneath it;
+   Query All DNS Servers takes the right column. Peer DNS must not span the full
+   width, or the override no longer lines up under it. */
+.dns-group > .dns-peer-row:first-child{grid-column:1;grid-row:1}
+.dns-group > .dns-override{grid-column:1;grid-row:2;align-self:start}
+.dns-group > .dns-override.show{display:flex}
+.dns-group > .dns-peer-row.dns-allservers{grid-column:2;grid-row:1}
+.dns-peer-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:9px 12px;border:1px solid var(--border);border-radius:8px;background:var(--bg-input);transition:border-color .15s}
+.dns-peer-row:hover{border-color:rgba(78,168,255,0.30)}
+.theme-light .dns-peer-row:hover{border-color:rgba(24,96,170,0.25)}
+.dns-peer-text{display:flex;flex-direction:column;gap:2px;min-width:0}
+.dns-peer-row .peer-dns-lbl{font-size:clamp(0.74rem,2vw,0.80rem);color:var(--text-strong)}
+.dns-peer-hint{font-size:.68rem;color:var(--text-mid);line-height:1.35}
+.dns-peer-row .toggle{flex-shrink:0;width:38px;height:21px}
+/* Peer-DNS toggle runs 10% smaller than the page-wide .toggle (42x23 -> 38x21);
+   track/thumb/offset shrink with it so the thumb stays inset by 3px. */
+.dns-peer-row .tog-track{border-radius:10px}
+.dns-peer-row .tog-thumb{top:3px;left:3px;width:15px;height:15px}
+.dns-peer-row .toggle input:checked~.tog-thumb{transform:translateX(17px)}
+.dns-override{display:none;flex-direction:column;gap:8px;border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:rgba(78,168,255,0.04)}
+.theme-light .dns-override{background:rgba(24,96,170,0.04)}
+.dns-override.show{display:flex;animation:dnsOverrideIn .18s ease}
+@keyframes dnsOverrideIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}
+.dns-override-head{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.dns-override-title{font-size:.70rem;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:var(--accent)}
+.dns-override-sub{font-size:.66rem;color:var(--text-mid);line-height:1.35}
+.dns-servers{display:flex;flex-direction:column;gap:5px}
+.dns-servers-lbl{font-size:clamp(0.7rem,2vw,0.74rem);font-weight:600;color:var(--text-mid)}
+.dns-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px 22px;margin-bottom:4px}
 .nc-offload-card{border:1px solid var(--border);border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:0;background:var(--bg-input);transition:border-color .15s;margin-bottom:10px}
 .nc-offload-card:hover{border-color:rgba(78,168,255,0.30)}
 .theme-light .nc-offload-card:hover{border-color:rgba(24,96,170,0.25)}
@@ -248,7 +282,6 @@
 .pw-eye.shown .eye-on{display:none}
 .pw-eye.shown .eye-off{display:block}
 
-/* ── WAN port disconnected inline notice (inside Connection Type card) ── */
 .wan-disc-notice{display:none;align-items:flex-start;gap:10px;margin-top:12px;padding:10px 14px;border-radius:7px;border:1px solid rgba(240,180,50,0.32);background:rgba(240,180,50,0.06)}
 .theme-light .wan-disc-notice{background:rgba(200,140,20,0.06);border-color:rgba(200,140,20,0.28)}
 .wan-disc-notice.show{display:flex}
@@ -259,7 +292,6 @@
 .theme-light .wan-disc-notice-title{color:#8a6010}
 .wan-disc-notice-msg{font-size:.73rem;color:var(--text-mid);line-height:1.5}
 
-/* ── WAN connection-error banner ────────────────────────────────────── */
 .wan-err-banner{display:none;align-items:flex-start;gap:14px;padding:14px 16px;border-radius:8px;border:1px solid rgba(224,90,82,0.35);background:rgba(180,50,41,0.08);margin-bottom:10px}
 .theme-light .wan-err-banner{background:rgba(179,51,41,0.06);border-color:rgba(179,51,41,0.28)}
 .wan-err-banner.show{display:flex}
@@ -332,11 +364,13 @@
 .toast-overlay-changes li{font-size:.78rem;font-weight:500;color:var(--text-mid);padding:5px 10px;border-radius:5px;background:var(--bg-input);border-left:3px solid var(--accent);line-height:1.4}
 .toast-overlay-changes li.err-line{border-left-color:#e05a52}
 
-/* ── WAN Information conninfo block — fixed alignment & sizing ── */
 .conninfo-block{background:var(--bg-conninfo);border:0.5px solid var(--border);border-radius:6px;overflow:hidden}
-.conninfo-row{display:grid;grid-template-columns:repeat(4,1fr)}
+/* minmax(0,…) not 1fr: a plain 1fr track cannot shrink below its content's
+   min-content width, so one long value (a DNS list, an IPv6 address) grew its
+   own column and squeezed the others out of the block. */
+.conninfo-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
 .conninfo-row+.conninfo-row{border-top:1px solid var(--border-sub)}
-.conninfo-cell{display:flex;align-items:flex-start;padding:12px 14px;border-right:1px solid var(--border)}
+.conninfo-cell{display:flex;align-items:flex-start;padding:12px 14px;border-right:1px solid var(--border);min-width:0}
 .conninfo-cell:first-child{padding-left:16px}
 .conninfo-cell--last{border-right:none}
 .conninfo-cell--empty{pointer-events:none}
@@ -349,7 +383,30 @@
 .conninfo-val.offline{color:#f07070}
 .theme-light .conninfo-val.offline{color:#b33329}
 .conninfo-dns{min-width:0}
-.conninfo-dns .conninfo-val{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* DNS values are rendered as [servers…][+N]. The list truncates with an
+   ellipsis when a single address is too wide; the +N count never truncates, so
+   the number of remaining servers stays readable. */
+.conninfo-dns .conninfo-val{display:flex;align-items:baseline;gap:5px;overflow:hidden;text-overflow:clip;white-space:nowrap;cursor:default}
+.conninfo-dns-list{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.conninfo-dns-more{flex:0 0 auto;font-family:inherit;font-size:.60rem;font-weight:700;line-height:1.5;padding:0 5px;border-radius:4px;background:var(--badge-bg);color:var(--badge-fg);border:0.5px solid rgba(78,168,255,0.28);letter-spacing:0;box-sizing:border-box;cursor:pointer;appearance:none;-webkit-appearance:none;transition:background .15s,border-color .15s,color .15s}
+.theme-light .conninfo-dns-more{border-color:rgba(24,96,170,0.25)}
+.conninfo-dns-more:hover,.conninfo-dns-more.open{background:rgba(78,168,255,0.24);border-color:rgba(78,168,255,0.55);color:#7cc0ff}
+.theme-light .conninfo-dns-more:hover,.theme-light .conninfo-dns-more.open{background:rgba(24,96,170,0.16);border-color:rgba(24,96,170,0.45);color:rgba(24,96,170,1)}
+.conninfo-dns-more:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+
+/* Full DNS list, anchored to the +N chip: compact, clamped, scrolls internally */
+.dns-pop{position:fixed;z-index:10050;min-width:168px;max-width:min(320px,calc(100% - 16px));max-height:min(240px,calc(100% - 110px));display:flex;flex-direction:column;background:var(--dropdown-bg);color:var(--dropdown-fg);border:1px solid var(--border);border-radius:10px;box-shadow:0 10px 30px var(--shadow-lg),0 2px 8px var(--shadow-md);padding:8px 0 6px;animation:dnsPopIn .14s ease}
+.dns-pop.flip-up{animation-name:dnsPopFlip}
+@keyframes dnsPopIn{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}
+@keyframes dnsPopFlip{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.dns-pop,.dns-pop.flip-up{animation:none}}
+.dns-pop-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:0 11px 6px;border-bottom:1px solid var(--border-sub);margin-bottom:4px;flex-shrink:0}
+.dns-pop-title{font-size:.60rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--text-mid)}
+.dns-pop-count{font-size:.60rem;font-weight:700;color:var(--accent);white-space:nowrap}
+.dns-pop-list{list-style:none;margin:0;padding:0;overflow-y:auto;scrollbar-width:thin;min-height:0}
+.dns-pop-list li{display:flex;align-items:baseline;gap:7px;padding:3px 11px;font-family:ui-monospace,monospace;font-size:.72rem;color:var(--cval);line-height:1.55;white-space:nowrap}
+.dns-pop-idx{flex:0 0 auto;color:var(--text-mid);font-size:.66rem;font-variant-numeric:tabular-nums}
+.dns-pop-val{overflow:hidden;text-overflow:ellipsis}
 .conninfo-val.loading{color:var(--text-muted);font-weight:400}
 .conninfo-val.loading::after{content:"";display:inline-block;width:10px;height:10px;border:2px solid var(--spinner-trk);border-top-color:var(--accent);border-radius:50%;animation:spin .7s linear infinite;margin-left:5px;vertical-align:middle}
 @keyframes spin{to{transform:rotate(360deg)}}
@@ -357,9 +414,7 @@
    seconds after the IPv4 lease comes up). The text is set inline by JS. */
 .conninfo-val.loading.ipv6-loading{display:inline-flex;align-items:center}
 .conninfo-val.loading.ipv6-loading::after{margin-left:6px}
-.peer-dns-toggle-wrap{display:flex;align-items:center;gap:7px;flex-shrink:0;padding:0 0 0 12px;margin-left:10px;border-left:1px solid var(--border)}
-.peer-dns-lbl{font-size:.70rem;font-weight:600;color:var(--text-faint);white-space:nowrap;line-height:1}
-.peer-dns-toggle-wrap .toggle{vertical-align:middle}
+.peer-dns-lbl{font-size:.70rem;font-weight:600;color:var(--text-mid);white-space:nowrap;line-height:1}
 .nc-stat-badge{display:inline-block;font-size:.60rem;font-weight:700;padding:1px 7px;border-radius:20px;background:var(--badge-bg);color:var(--badge-fg);margin-left:5px;vertical-align:middle;letter-spacing:.02em}
 
 .save-overlay{display:none;position:fixed;inset:0;z-index:10000;background:var(--bg-overlay);backdrop-filter:blur(2px);align-items:center;justify-content:center}
@@ -433,8 +488,7 @@
 .theme-light .pending-delete-notice{color:#b33329;background:rgba(160,40,30,0.06)}
 
 @media(max-width:600px){
-  /* Layout */
-  .conninfo-row{grid-template-columns:1fr 1fr}
+  .conninfo-row{grid-template-columns:repeat(2,minmax(0,1fr))}
   .conninfo-cell{border-right:1px solid var(--border);border-bottom:1px solid var(--border);padding:5px 8px}
   .conninfo-cell:nth-child(odd){padding-left:9px}
   .conninfo-cell:nth-child(even){border-right:none}
@@ -442,6 +496,10 @@
   .conninfo-row+.conninfo-row .conninfo-cell:nth-last-child(-n+2){border-bottom:none}
   .conninfo-lbl{font-size:.50rem;margin-bottom:0}
   .conninfo-val{font-size:.63rem}
+  /* The "+N" DNS chip is fixed-size and would tower over the shrunken label, so
+     scale it with the row: 20% off text and padding. !important because LuCI's
+     mobile.css sets `button{font-size:14px!important}`, which otherwise wins. */
+  .conninfo-dns-more{font-size:.48rem!important;line-height:1.3;padding:0 4px}
   .conninfo-text{gap:2px}
   .conninfo-block{padding:0;gap:0}
   .conninfo-row:not(:first-child){padding-top:0}
@@ -459,40 +517,33 @@
   .nc-nav-drop-item svg{width:11px!important;height:11px!important;flex-shrink:0}
   .nc-offload-toggle-detail{font-size:.60rem!important}
   .nc-offload-title{font-size:.78rem!important}
-  /* Firewall offloading: smaller tips/pros/cons/note text */
   .nc-offload-tip{font-size:.62rem!important;line-height:1.4!important}
   /* Firewall offloading: smaller tips/pros/cons/note text */
   .nc-nav-tab svg{width:13px;height:13px}
-  /* Header */
   .nc-header h1{font-size:1.15rem;margin:0}
   .nc-header p{font-size:.68rem;margin:2px 0 0 0}
   .page-desc{font-size:.72rem;padding:10px 14px;margin-bottom:12px}
-  /* Cards */
   .nc-card-head{padding:12px 14px}
   .nc-card-head h2{font-size:.88rem}
   .nc-card-body{padding:14px}
   .nc-actions{padding:6px 14px}
-  /* Tabs */
   .band-tab{font-size:.75rem;padding:7px 0}
-  /* Form fields */
   .nf label{font-size:.73rem}
   .nf input,.nf select{height:38px;font-size:1rem;border-radius:8px;font-family:inherit}
   .csel{height:38px;font-size:1rem;border-radius:8px}
   .csel-opt{font-size:1rem}
   .hint{font-size:.68rem}
-  /* Buttons */
   .nc-btn{padding:4px 10px!important;font-size:.72rem!important;min-width:72px!important;height:28px!important}
+  /* The Scan button is the panel's primary control; keep its label legible
+     instead of inheriting the compressed .72rem default. */
+  .wisp-scanbar .nc-btn{padding:4px 12px!important;font-size:.8rem!important;min-width:0!important;height:28px!important}
   .btn-undo-changes{padding:5px 18px;font-size:.82rem;min-width:72px!important;height:32px;font-size:.66rem!important}
   .nc-actions{gap:6px}
-  /* Status strip */
   .nc-stat{padding:9px 11px}
   .nc-stat-label{font-size:.63rem}
   .nc-stat-value{font-size:.82rem}
-  /* Toggle label */
   .tog-lbl{font-size:.75rem}
-  /* Wrap padding */
   .nc-wrap{padding:0 10px 40px}
-  /* Radio card divider */
   /* Radio card divider */
   .radio-card-divider{font-size:.68rem}
   .nf input{font-size:.7rem!important; height:35px!important;}
@@ -504,7 +555,94 @@
   .dns-chip,.dns-chip input{font-size:.65rem!important}
   .dns-chip input{width:100px!important;height:22px!important}
   .dns-add-btn{font-size:.62rem!important;padding:2px 8px!important}
+  /* Peer/Override DNS: single column + tighter spacing on phones */
+  /* One column on narrow screens; grid rows are auto so DOM order wins. */
+  .dns-group{grid-template-columns:1fr}
+  .dns-group > .dns-peer-row:first-child,
+  .dns-group > .dns-override,
+  .dns-group > .dns-peer-row.dns-allservers{grid-column:1;grid-row:auto}
+  .dns-group > .dns-override{grid-row:auto}
+  .dns-peer-row{padding:8px 10px;gap:10px}
+  .dns-peer-row .peer-dns-lbl{font-size:.74rem!important}
+  .dns-peer-hint{font-size:.62rem!important}
+  .dns-override{padding:9px 10px;gap:7px}
+  .dns-override-title{font-size:.64rem}
+  .dns-override-sub{font-size:.60rem}
+  .dns-grid{grid-template-columns:1fr;gap:8px}
   /* Status strip: wrap to 2 cols on narrow mobile */
   #page-wan .nc-status-strip{grid-template-columns:repeat(3,1fr)!important}
 }
 
+/* Wi-Fi client (WISP): one card per radio, scan list, join form */
+.wisp-radios{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;align-items:start}
+.wisp-card{border:1px solid var(--border);border-radius:10px;background:var(--card-bg,rgba(255,255,255,0.02));padding:12px 13px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.wisp-card-head{display:flex;align-items:center;gap:8px}
+.wisp-card-title{font-size:.82rem;font-weight:700;color:var(--text);display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.wisp-badge{font-size:.62rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;padding:2px 7px;border-radius:99px;border:1px solid}
+.wisp-badge.on{color:#43e895;border-color:rgba(67,232,149,0.4);background:rgba(67,232,149,0.1)}
+.wisp-badge.off{color:#f0b432;border-color:rgba(240,180,50,0.4);background:rgba(240,180,50,0.1)}
+.wisp-body{display:flex;flex-direction:column;gap:9px;min-width:0}
+.wisp-actions{display:flex;gap:8px;flex-wrap:wrap}
+.wisp-actions .nc-btn{padding:6px 14px;font-size:.76rem}
+.wisp-actions .btn-cancel{background:var(--btn-sec-bg);color:var(--btn-sec-fg);border:1px solid var(--border)}
+.wisp-actions .btn-cancel:hover{filter:brightness(1.15)}
+.wisp-empty{margin:0;font-size:.76rem;color:var(--text-mid);line-height:1.45}
+.wisp-note{grid-column:1/-1;font-size:.73rem;line-height:1.5;color:var(--text-mid);border-left:2px solid var(--border);padding:2px 0 2px 9px}
+.wisp-note strong{color:var(--text)}
+.wisp-current-ssid{font-size:.85rem;font-weight:700;color:var(--text);overflow-wrap:anywhere}
+.wisp-current-meta{font-size:.72rem;color:#43e895;font-weight:600}
+.wisp-current-meta.off{color:#f0b432}
+.wisp-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(78px,1fr));gap:8px}
+.wisp-fact{display:flex;flex-direction:column;gap:1px;min-width:0}
+.wisp-fact-k{font-size:.63rem;text-transform:uppercase;letter-spacing:.04em;color:var(--text-mid);font-weight:700}
+.wisp-fact-v{font-size:.75rem;font-family:ui-monospace,monospace;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wisp-scanbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.wisp-scanbar .nc-btn{padding:3px 14px;font-size:.82rem;height:28px;min-width:0;line-height:1.15}
+.wisp-scan-age{font-size:.7rem;color:var(--text-mid)}
+.wisp-list{display:flex;flex-direction:column;gap:4px;max-height:230px;overflow-y:auto;padding-right:8px;scrollbar-gutter:stable}
+.wisp-ap{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:9px;width:100%;text-align:left;padding:7px 9px;border:1px solid transparent;border-radius:8px;background:rgba(255,255,255,0.03);color:var(--text);cursor:pointer;font:inherit;box-sizing:border-box}
+.wisp-ap:hover{border-color:var(--accent);background:rgba(78,168,255,0.09)}
+.wisp-ap:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.wisp-ap-blocked{opacity:.55;cursor:not-allowed}
+.wisp-ap-blocked:hover{border-color:transparent;background:rgba(255,255,255,0.03)}
+.wisp-ap-sig{display:flex;flex-direction:column;align-items:center;gap:1px;min-width:44px}
+.wisp-bars{display:inline-flex;align-items:flex-end;gap:2px;height:12px}
+.wisp-bars i{width:3px;background:rgba(255,255,255,0.22);border-radius:1px;display:block}
+.wisp-bars i:nth-child(1){height:3px}.wisp-bars i:nth-child(2){height:6px}.wisp-bars i:nth-child(3){height:9px}.wisp-bars i:nth-child(4){height:12px}
+.wisp-bars i.on{background:#43e895}
+.wisp-bars.lvl1 i.on{background:#e05a52}
+.wisp-bars.lvl2 i.on{background:#f0b432}
+.wisp-dbm{font-size:.6rem;color:var(--text-mid);font-family:ui-monospace,monospace}
+.wisp-ap-name{display:flex;flex-direction:column;gap:1px;min-width:0}
+.wisp-ap-ssid{font-size:.78rem;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wisp-ap-sub{font-size:.66rem;color:var(--text-mid);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wisp-ap-ch{font-size:.68rem;color:var(--text-mid);font-family:ui-monospace,monospace;white-space:nowrap}
+/* chosen target shown above the password field */
+.wisp-target{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:rgba(255,255,255,0.03)}
+.wisp-target-label{font-size:.66rem;text-transform:uppercase;letter-spacing:.04em;color:var(--text-mid);font-weight:700}
+.wisp-target-ssid{font-size:.86rem;font-weight:700;color:var(--text);overflow-wrap:anywhere}
+.wisp-field{display:flex;flex-direction:column;gap:3px}
+.wisp-field label{font-size:.72rem;font-weight:600;color:var(--text-mid)}
+.wisp-field input{width:100%;box-sizing:border-box}
+.wisp-radio-note{font-size:.73rem;color:var(--text-mid);font-family:ui-monospace,monospace}
+.wisp-dfs{color:#f0b432}
+.wisp-change{font-size:.73rem;color:#f0b432;line-height:1.45}
+.theme-light .wisp-bars i{background:rgba(15,40,70,0.2)}
+.theme-light .wisp-ap{background:rgba(15,40,70,0.04)}
+.theme-light .wisp-ap:hover{background:rgba(24,96,170,0.08)}
+@media (max-width:560px){
+  .wisp-radios{grid-template-columns:1fr}
+  /* Two rows: the channel line is indented under the name, so the 9px column gap
+     would become a 9px horizontal indent and, worse, a 9px row gap of dead space
+     that inflates every row. Keep the columns tight and pull the row up. */
+  .wisp-ap{grid-template-columns:auto 1fr;grid-template-areas:"sig name" ". ch";column-gap:8px;row-gap:0;padding:6px 9px;align-items:start}
+  .wisp-ap-sig{grid-area:sig;align-self:center}.wisp-ap-name{grid-area:name}
+  .wisp-ap-ch{grid-area:ch;justify-self:start;margin-top:1px}
+}
+
+/* Hidden networks: colour the name only. The row keeps the normal border and
+   background so a hidden AP does not read as a different kind of row. */
+.wisp-ap-hidden .wisp-ssid-hidden{color:#c4b5fd;font-style:italic}
+.wisp-ap-hidden .wisp-ssid-hidden::after{content:" (hidden)";font-style:normal;font-size:.66rem;font-weight:600;color:#a78bfa;opacity:.9}
+.theme-light .wisp-ap-hidden .wisp-ssid-hidden{color:#6d28d9}
+.theme-light .wisp-ap-hidden .wisp-ssid-hidden::after{color:#7c3aed}

@@ -9,10 +9,8 @@
   var _bandCfg    = {};
   var _wpa3Supported = false;
 
-  // Build the Security <option> list. WPA3 (sae) is only offered when the
-  // running wpad/hostapd supports SAE; an existing sae config is still
-  // rendered (selected) so a saved WPA3 SSID stays representable if support
-  // is later removed, letting the user pick another mode.
+  // WPA3 only when the supplicant supports SAE; an existing sae config stays
+  // selectable even if support was removed, so the SSID stays representable.
   function _encOpts(selected){
     var s=selected||"none";
     var o='<option value="none"'+(s==="none"?" selected":"")+'>Open</option>'+
@@ -23,7 +21,6 @@
     return o;
   }
 
-  // ── Theme ─────────────────────────────────────────────────────────────────────
   (function initTheme() {
     var wrap = document.querySelector(".nc-wrap");
     function apply(isLight) { if (wrap) wrap.classList.toggle("theme-light", isLight); }
@@ -32,7 +29,31 @@
     if (mq && mq.addEventListener) mq.addEventListener("change", function(e) { apply(!e.matches); });
   })();
 
-  // ── Band tab switch ───────────────────────────────────────────────────────────
+  // Glide the active-tab highlight instead of snapping it to the new tab.
+  function _bandPill(tabs, animate) {
+    if (!tabs) return;
+    if (animate === undefined) animate = true;
+    var btn = tabs.querySelector(".band-tab.active"); if (!btn) return;
+    var pill = tabs.querySelector(".band-pill");
+    if (!pill) {
+      pill = document.createElement("div"); pill.className = "band-pill";
+      tabs.insertBefore(pill, tabs.firstChild);
+      animate = false;
+      if (!tabs._pillWatch) {
+        tabs._pillWatch = true;
+        window.addEventListener("resize", function() { _bandPill(tabs, false); });
+        if (typeof ResizeObserver === "function") new ResizeObserver(function() { _bandPill(tabs, false); }).observe(tabs);
+      }
+    }
+    var tr = tabs.getBoundingClientRect(), br = btn.getBoundingClientRect();
+    if (!br.width || !br.height) return;
+    if (!animate) pill.style.transition = "none";
+    pill.style.width = br.width + "px";
+    pill.style.height = br.height + "px";
+    pill.style.transform = "translate(" + (br.left - tr.left - tabs.clientLeft) + "px," + (br.top - tr.top - tabs.clientTop) + "px)";
+    if (!animate) { void pill.offsetWidth; pill.style.transition = ""; }
+  }
+
   function switchBand(b, btn) {
     document.querySelectorAll(".band-panel").forEach(function(el) { el.classList.remove("active"); });
     document.querySelectorAll(".band-tab").forEach(function(el) { el.classList.remove("active"); });
@@ -40,9 +61,9 @@
     if (bp) bp.classList.add("active");
     if (btn) btn.classList.add("active");
     _activeBand = b;
+    _bandPill(btn && btn.parentNode);
   }
 
-  // ── Utility helpers ───────────────────────────────────────────────────────────
   function setVal(id, v)  { var e=document.getElementById(id); if(e) e.value=(v||""); }
   function setChk(id, v)  { var e=document.getElementById(id); if(e) e.checked=!!v; }
   function selVal(id, v)  {
@@ -67,7 +88,6 @@
     if(chevron) chevron.style.transform = open ? "rotate(180deg)" : "";
   }
 
-  // ── Dirty tracking ────────────────────────────────────────────────────────────
   var _dirty = {};
   var _snapshot = {};
   var _pendingDelete = {};
@@ -117,7 +137,6 @@
     }
   }
 
-  // ── Delete staging ────────────────────────────────────────────────────────────
   function markDeleteIface(band, ifaceIdx) {
     var n=ifaceIdx+1, sfx=band+"-"+n;
     var delBtn=document.getElementById("delbtn-"+sfx); if(!delBtn) return;
@@ -139,7 +158,6 @@
     updateUniversalSave();
   }
 
-  // ── Change log builders ───────────────────────────────────────────────────────
   function _buildIfaceChanges(sfx, snap) {
     if(!snap) return [];
     var lines=[];
@@ -157,7 +175,6 @@
     return lines;
   }
 
-  // ── Validation ────────────────────────────────────────────────────────────────
   function _validateIfaceKey(enc, keyEl) {
     keyEl.classList.remove("field-error");
     var errEl=keyEl.parentNode.querySelector(".field-error-msg"); if(errEl) errEl.remove();
@@ -181,7 +198,6 @@
     el.oninput=function(){this.classList.remove("field-error");var m=this.parentNode.querySelector(".field-error-msg");if(m)m.remove();};
   }
 
-  // ── Save primitives ───────────────────────────────────────────────────────────
   function _doSaveIface(band, ifaceIdx, cb) {
     var n=ifaceIdx+1, sfx=band+"-"+n;
     var enc=document.getElementById("enc-"+sfx).value;
@@ -204,7 +220,6 @@
     ajax("POST",BASE+"/delete_iface","iface_sec="+encodeURIComponent(document.getElementById("h-iface-sec-"+sfx).value),cb);
   }
 
-  // ── Public save functions ─────────────────────────────────────────────────────
   function saveIface(band, ifaceIdx) {
     var n=ifaceIdx+1, sfx=band+"-"+n;
     var bandLabel=band==="2g"?"2.4 GHz":band==="6g"?"6 GHz":band==="5gb"?"5 GHz (2)":"5 GHz";
@@ -310,7 +325,6 @@
     };
   }
 
-  // ── Universal Save & Apply (all bands) ────────────────────────────────────────
   function _doCreateIface(band, ifaceIdx, cb) {
     var n=ifaceIdx+1, sfx=band+"-"+n;
     var radioSec=document.getElementById("h-radio-sec-"+band);
@@ -413,7 +427,6 @@
     };
   }
 
-  // ── Add / Cancel new SSID ─────────────────────────────────────────────────────
   function addSsid(band) {
     var container=document.getElementById("bp-"+band); if(!container) return;
     var addRow=container.querySelector("[data-add-ssid-row]");
@@ -515,7 +528,6 @@
     });
   }
 
-  // ── Build read-only Smart AP card (configured from the Smart AP page) ─────────
   function escapeHtml(s) {
     return String(s==null?"":s).replace(/[&<>"']/g, function(c){
       return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c];
@@ -555,16 +567,13 @@
     window.location.href=base+"/smart_ap";
   }
 
-  // ── buildBandPanel (SSID cards only) ──────────────────────────────────────────
   function buildBandPanel(band, wData) {
     var container=document.getElementById("bp-"+band); if(!container) return;
     container.innerHTML="";
-    // Hidden radio section reference — needed to create new SSIDs on the right radio.
     var radioSecInput=document.createElement("input");
     radioSecInput.type="hidden"; radioSecInput.id="h-radio-sec-"+band; radioSecInput.value=wData.radio_sec||"";
     container.appendChild(radioSecInput);
 
-    // Split regular (editable) and Smart AP (read-only) SSIDs.
     var allIfaces=wData.ifaces||[];
     var regularIfaces=[];
     var smartIfaces=[];
@@ -641,7 +650,6 @@
       if(card) container.appendChild(card);
     });
 
-    // Add SSID button row
     var addSsidRow=document.createElement("div");
     addSsidRow.style.cssText="display:flex;justify-content:flex-start;margin-bottom:10px";
     addSsidRow.setAttribute("data-add-ssid-row","1");
@@ -654,7 +662,7 @@
     updateUniversalSave();
   }
 
-  // ── Custom select engine ──────────────────────────────────────────────────────
+  // Custom select engine
   var _openCsel=null;
   document.addEventListener("click",function(e){
     if(!_openCsel) return;
@@ -759,7 +767,6 @@
     });
   }
 
-  // ── AJAX + Toast ──────────────────────────────────────────────────────────────
   function ajax(method, url, body, cb) {
   return EasySetup.ajax(method, url, body, cb);
 }
@@ -796,7 +803,6 @@
   }
   function hideSaving(){ document.getElementById("save-overlay").classList.remove("show"); }
 
-  // ── Load config ───────────────────────────────────────────────────────────────
   function loadConfig(){
     ajax("GET",BASE+"/get_ap_config",null,function(cfg){
       if(!cfg||cfg.error){toast("err",(cfg&&cfg.error)||"Failed to load config");return;}

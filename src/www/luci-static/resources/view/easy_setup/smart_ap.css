@@ -1,5 +1,5 @@
     #tabmenu{display:none!important}
-    /* ── CSS variables — dark by default, .theme-light overrides ── */
+    /* dark by default; .theme-light overrides every variable */
     :root {
       color-scheme: dark;
       --text: rgba(255, 255, 255, 0.85);
@@ -275,7 +275,7 @@
 .nc-card.ssid-card{background:var(--ssid-card-bg)}
 .nc-card.radio-card{background:var(--radio-card-bg)}
 .nc-card-head{display:flex;align-items:center;justify-content:space-between;padding:10px 16px;border-bottom:1px solid var(--border-sub);background:var(--bg-head)}
-.nc-card-head-left{display:flex;align-items:center;gap:9px}
+.nc-card-head-left{display:flex;align-items:center;gap:9px;flex-wrap:wrap;min-width:0}
 .nc-card-head-right{flex-shrink:0;display:flex;align-items:center}
 .nc-card-head h2{font-size:clamp(0.85rem,2.5vw,0.92rem);font-weight:700;color:var(--accent);margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .nc-card-head.head-new-ssid{background:rgba(40,116,65,0.32);border-bottom-color:rgba(67,232,149,0.30)}
@@ -344,7 +344,6 @@
       box-shadow: 0 0 0 3px rgba(78, 168, 255, 0.15)
     }
 
-    /* ── Custom select widget (csel) ─────────────────────────────────────────── */
 
     .csel {
       height: 39px;
@@ -1274,7 +1273,6 @@
       color: var(--text-mid)
     }
 
-    /* ── Smart AP badge (matches the Access Points page) ── */
     .smart-ap-badge {
       background: rgba(155, 120, 255, 0.18);
       color: #b79cff;
@@ -1293,7 +1291,47 @@
       border-color: rgba(120, 80, 200, 0.25)
     }
 
-    /* ── Universal Save & Apply bar ── */
+    /* Some bands live, some dark. Sits next to "Smart AP" so the state is
+       visible before the card is opened. */
+    .smart-ap-partial-badge {
+      background: rgba(240, 180, 50, 0.16);
+      color: #f0b432;
+      padding: 2px 9px;
+      border-radius: 10px;
+      font-size: .66rem;
+      font-weight: 700;
+      letter-spacing: .03em;
+      border: 1px solid rgba(240, 180, 50, 0.32);
+      white-space: nowrap
+    }
+
+    .theme-light .smart-ap-partial-badge {
+      background: rgba(160, 112, 16, 0.12);
+      color: #8a6010;
+      border-color: rgba(160, 112, 16, 0.26)
+    }
+
+    .smart-ap-state-warn,
+    .smart-ap-state-off,
+    .smart-ap-restore {
+      align-items: flex-start;
+      line-height: 1.45
+    }
+
+    .smart-ap-restore {
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px
+    }
+
+    /* The restore prompt is a call to action, not an error: keep the accent
+       treatment and let the button wrap under the text on narrow screens. */
+    .theme-light .smart-ap-restore {
+      background: rgba(24, 96, 170, 0.07) !important;
+      border-color: rgba(24, 96, 170, 0.28) !important;
+      color: rgba(24, 96, 170, 1) !important
+    }
+
     .universal-save-bar {
       position: sticky;
       bottom: 0;
@@ -1318,4 +1356,74 @@
       color: var(--text-mid);
       font-weight: 600;
       margin-right: auto
+    }
+
+    /* One row per radio, each with its own switch. */
+    .smart-ap-bands {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      margin-bottom: 12px;
+      background: rgba(255, 255, 255, .02)
+    }
+
+    .theme-light .smart-ap-bands {
+      background: rgba(0, 0, 0, .02)
+    }
+
+    .smart-ap-bands-head {
+      font-size: .66rem;
+      font-weight: 700;
+      letter-spacing: .06em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 6px
+    }
+
+    .smart-ap-band-row {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 5px 0;
+      border-top: 1px solid var(--border)
+    }
+
+    .smart-ap-band-row:first-of-type {
+      border-top: 0
+    }
+
+    /* .toggle only sizes as a flex item; an inline label collapses. */
+    .smart-ap-band-row .band-toggle {
+      display: flex;
+      align-items: center;
+      flex: 0 0 auto
+    }
+
+    .smart-ap-band-row .toggle {
+      display: block;
+      flex: 0 0 auto
+    }
+
+    .smart-ap-band-row .band-name {
+      font-size: .8rem;
+      font-weight: 600;
+      color: var(--text-strong);
+      flex: 0 0 auto;
+      min-width: 58px
+    }
+
+    .smart-ap-band-row .band-state {
+      font-size: .72rem;
+      color: var(--text-muted);
+      margin-left: auto;
+      padding-left: 8px;
+      min-width: 0;
+      text-align: right;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap
+    }
+
+    .smart-ap-band-row .band-state.on {
+      color: var(--accent)
     }

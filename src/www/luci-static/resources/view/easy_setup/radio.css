@@ -68,10 +68,12 @@
 .btn-undo-delete:hover{background:rgba(240,180,50,0.15)}
 .pending-delete-notice{display:none;font-size:.72rem;font-weight:600;color:#f07070;padding:6px 16px;background:rgba(180,50,41,0.08);border-top:1px solid rgba(224,90,82,0.20)}
 .nc-card.pending-delete .pending-delete-notice{display:block}
-.band-tabs{display:flex;gap:6px;padding:4px;background:transparent;border-radius:6px;border:0.5px solid var(--border);margin-bottom:14px}
-.band-tab{flex:1;padding:8px 0;border:none;border-radius:5px;font-size:.80rem;font-weight:600;cursor:pointer;background:transparent;color:var(--band-tab-fg);transition:all .15s}
-.band-tab.active{background:var(--band-tab-active-bg);color:var(--band-tab-active-fg);box-shadow:0 1px 3px var(--shadow-sm);border:1px solid rgba(78,168,255,0.25)}
-.theme-light .band-tab.active{border-color:rgba(24,96,170,0.22)}
+.band-tabs{position:relative;display:flex;gap:6px;padding:4px;background:transparent;border-radius:6px;border:0.5px solid var(--border);margin-bottom:14px}
+.band-tab{position:relative;z-index:1;flex:1;padding:8px 0;border:none;border-radius:5px;font-size:.80rem;font-weight:600;cursor:pointer;background:transparent;color:var(--band-tab-fg);transition:color .15s}
+.band-tab.active{color:var(--band-tab-active-fg)}
+.band-pill{position:absolute;top:0;left:0;z-index:0;border-radius:5px;border:1px solid rgba(78,168,255,0.25);background:var(--band-tab-active-bg);box-shadow:0 1px 3px var(--shadow-sm);pointer-events:none;transition:transform .3s cubic-bezier(.34,1.2,.44,1),width .3s cubic-bezier(.34,1.2,.44,1),height .2s}
+.theme-light .band-pill{border-color:rgba(24,96,170,0.22)}
+@media (prefers-reduced-motion:reduce){.band-pill{transition:none}}
 .band-panel{display:none}
 .band-panel.active{display:block}
 .radio-card-divider{display:flex;align-items:center;gap:10px;margin:6px 0 10px;color:var(--text-muted);font-size:.70rem;font-weight:600;text-transform:uppercase;letter-spacing:.06em}
@@ -216,7 +218,22 @@
   .band-tab{font-size:.75rem;padding:7px 0}
   .radio-card-divider{font-size:.68rem}
 }
-/* ── Universal Save & Apply bar ── */
 .universal-save-bar{position:sticky;bottom:0;margin-top:18px;display:flex;align-items:center;gap:14px;padding:12px 16px;background:#272727;border:1px solid var(--border);border-radius:8px;box-shadow:0 -4px 14px var(--shadow-sm);z-index:50}
 .theme-light .universal-save-bar{background:#ffffff}
 .universal-save-bar .usb-status{font-size:.76rem;color:var(--text-mid);font-weight:600;margin-right:auto}
+
+/* A field the Wi-Fi client owns: visible, clearly not editable, and explained. */
+.radio-locked{font-size:.68rem;font-weight:600;color:#a78bfa;display:inline-flex;align-items:center;gap:4px;margin-top:2px}
+.radio-locked::before{content:"";width:7px;height:7px;border-radius:2px;background:#a78bfa;display:block}
+select:disabled{opacity:.55;cursor:not-allowed}
+.theme-light .radio-locked{color:#6d28d9}
+.theme-light .radio-locked::before{background:#6d28d9}
+
+/* Why this card's channel is not editable: the radio is running as a client. */
+.radio-wisp-note{display:flex;flex-direction:column;gap:3px;margin:0 0 12px;padding:9px 11px;
+  border:1px solid rgba(167,139,250,0.35);border-left:3px solid #a78bfa;border-radius:7px;
+  background:rgba(167,139,250,0.07)}
+.radio-wisp-note strong{font-size:.76rem;font-weight:700;color:#c4b5fd}
+.radio-wisp-note span{font-size:.72rem;line-height:1.45;color:var(--text-mid)}
+.theme-light .radio-wisp-note{border-color:rgba(109,40,217,0.30);border-left-color:#6d28d9;background:rgba(109,40,217,0.05)}
+.theme-light .radio-wisp-note strong{color:#6d28d9}

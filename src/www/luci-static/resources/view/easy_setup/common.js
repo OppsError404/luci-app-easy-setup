@@ -46,7 +46,8 @@
       var params = {};
       parseForm(i < 0 ? '' : url.slice(i + 1), params, false);
       parseForm(body, params, true);
-      ['peerdns', 'flow_offload', 'hw_flow_offload', 'is_candidate', 'fast', 'wan_ipv6', 'lan_ipv6'].forEach(function(key) {
+      // Form bodies hold strings; rpcd checks declared types, so convert bools.
+      ['peerdns', 'allservers', 'flow_offload', 'hw_flow_offload', 'is_candidate', 'fast', 'wan_ipv6', 'lan_ipv6', 'peer_dns'].forEach(function(key) {
         if (params[key] === '1') params[key] = true;
         else if (params[key] === '0') params[key] = false;
       });

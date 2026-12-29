@@ -1,13 +1,11 @@
-<!-- Shared Easy Setup navigation (included via easy_setup/_nav). Renders the WAN
-     tab + Wireless dropdown once, wires its own handlers, and highlights the
-     active item from the URL, so it needs nothing from per-page JS. -->
+<!-- Shared navigation: Internet tab, Wireless dropdown, URL-derived active state. -->
 <div class="nc-nav">
   <button class="nc-nav-tab" id="nav-wan-btn" type="button">
     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
       <circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/>
       <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
     </svg>
-    WAN / Internet
+    Internet
   </button>
   <div class="nc-nav-drop" onmouseenter="openWlDropdown()" onmouseleave="closeWlDropdown()">
     <button class="nc-nav-tab wl" id="wl-nav-btn" type="button" onclick="toggleWlDropdown(event)">
@@ -86,7 +84,7 @@ document.addEventListener("click", function() { closeWlDropdown(); });
     if (el) el.onclick = go(it.suffix);
   });
 
-  // Highlight the active dropdown item (and the Wireless tab), or the WAN tab on root.
+  // Highlight the active dropdown item (and the Wireless tab), or the Internet tab on root.
   var path = window.location.pathname.replace(/\/+$/, "");
   var activeId = null;
   for (var i = 0; i < items.length; i++) {

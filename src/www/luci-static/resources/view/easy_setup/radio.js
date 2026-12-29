@@ -12,7 +12,6 @@
   var GEN_ORDER  = ["legacy","11n","11ac","11ax","11be"];
   var GEN_PREFIX = {"legacy":"NOHT","11n":"HT","11ac":"VHT","11ax":"HE","11be":"EHT"};
 
-  // ── Theme ─────────────────────────────────────────────────────────────────────
   (function initTheme() {
     var wrap = document.querySelector(".nc-wrap");
     function apply(isLight) { if (wrap) wrap.classList.toggle("theme-light", isLight); }
@@ -21,7 +20,31 @@
     if (mq && mq.addEventListener) mq.addEventListener("change", function(e) { apply(!e.matches); });
   })();
 
-  // ── Band tab switch ───────────────────────────────────────────────────────────
+  // Glide the active-tab highlight instead of snapping it to the new tab.
+  function _bandPill(tabs, animate) {
+    if (!tabs) return;
+    if (animate === undefined) animate = true;
+    var btn = tabs.querySelector(".band-tab.active"); if (!btn) return;
+    var pill = tabs.querySelector(".band-pill");
+    if (!pill) {
+      pill = document.createElement("div"); pill.className = "band-pill";
+      tabs.insertBefore(pill, tabs.firstChild);
+      animate = false;
+      if (!tabs._pillWatch) {
+        tabs._pillWatch = true;
+        window.addEventListener("resize", function() { _bandPill(tabs, false); });
+        if (typeof ResizeObserver === "function") new ResizeObserver(function() { _bandPill(tabs, false); }).observe(tabs);
+      }
+    }
+    var tr = tabs.getBoundingClientRect(), br = btn.getBoundingClientRect();
+    if (!br.width || !br.height) return;
+    if (!animate) pill.style.transition = "none";
+    pill.style.width = br.width + "px";
+    pill.style.height = br.height + "px";
+    pill.style.transform = "translate(" + (br.left - tr.left - tabs.clientLeft) + "px," + (br.top - tr.top - tabs.clientTop) + "px)";
+    if (!animate) { void pill.offsetWidth; pill.style.transition = ""; }
+  }
+
   function switchBand(b, btn) {
     document.querySelectorAll(".band-panel").forEach(function(el) { el.classList.remove("active"); });
     document.querySelectorAll(".band-tab").forEach(function(el) { el.classList.remove("active"); });
@@ -29,9 +52,9 @@
     if (bp) bp.classList.add("active");
     if (btn) btn.classList.add("active");
     _activeBand = b;
+    _bandPill(btn && btn.parentNode);
   }
 
-  // ── Utility helpers ───────────────────────────────────────────────────────────
   function setVal(id, v)  { var e=document.getElementById(id); if(e) e.value=(v||""); }
   function selVal(id, v)  {
     var e=document.getElementById(id); if(!e) return;
@@ -39,7 +62,6 @@
     if(e._cselSync) e._cselSync();
   }
 
-  // ── Country helpers ───────────────────────────────────────────────────────────
   function buildCountryOptions(sel, countries, selected) {
     sel.innerHTML='<option value="">- Unset -</option>';
     countries.forEach(function(c){
@@ -60,7 +82,6 @@
     return sel.value;
   }
 
-  // ── Band label / width helpers ────────────────────────────────────────────────
   function genBandLabel(gen, band) {
     var map2g={legacy:"B/G","11n":"B/G/N","11ax":"AX","11be":"BE"};
     var map5g={legacy:"A","11n":"A/N","11ac":"A/N/AC","11ax":"AX","11be":"BE"};
@@ -83,7 +104,48 @@
     for(var i=sel.options.length-1;i>=0;i--) { if(GEN_ORDER.indexOf(sel.options[i].value)>maxIdx) sel.remove(i); }
     if(sel._cselRebuild) sel._cselRebuild();
   }
-  function syncWidth(band, gen, keepHtmode) {
+  // Lock the channel and cap the width on a radio that is running as a client.
+// Called after the selects exist and have been upgraded, since both steps
+// rebuild the underlying <select> and would drop a disabled flag set earlier.
+function applyWispLock(band,apName,apWidth){
+  var chEl=document.getElementById("ch-"+band);
+  if(chEl&&!chEl.dataset.wispLocked){
+    chEl.dataset.wispLocked="1";
+    if(apWidth>0) chEl.dataset.wispApWidth=String(apWidth);
+    chEl.disabled=true; chEl.setAttribute("aria-disabled","true");
+    chEl.title="Locked: this radio is a Wi-Fi client on \""+apName+"\" and follows its channel.";
+    if(chEl._cselLock) chEl._cselLock();
+    var b1=document.createElement("span");
+    b1.className="radio-locked"; b1.textContent="Locked by Wi-Fi client";
+    (chEl.closest(".nf")||chEl.parentNode).appendChild(b1);
+  }
+  var htEl=document.getElementById("ht-"+band);
+  if(htEl&&apWidth>0&&!htEl.dataset.wispCapped){
+    htEl.dataset.wispCapped="1";
+    htEl.dataset.wispApWidth=String(apWidth);
+    capWidthOptions(htEl,apWidth);
+    if(htEl._cselRebuild) htEl._cselRebuild();
+    var b2=document.createElement("span");
+    b2.className="radio-note";
+    b2.textContent="Up to "+apWidth+" MHz (the access point's width)";
+    (htEl.closest(".nf")||htEl.parentNode).appendChild(b2);
+  }
+}
+
+function _esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){
+  return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
+
+// Keep only the widths the joined AP can actually negotiate, so picking a wider
+// one cannot produce a setting that never takes effect.
+function capWidthOptions(sel,max){
+  if(!sel||!max) return;
+  Array.prototype.slice.call(sel.options).forEach(function(o){
+    var m=/(\d+)/.exec(o.value||""); var w=m?parseInt(m[1],10):0;
+    if(w&&w>max){ o.disabled=true; o.hidden=true; }
+  });
+}
+
+function syncWidth(band, gen, keepHtmode) {
     var sel=document.getElementById("ht-"+band); if(!sel) return;
     var keep=keepHtmode||sel.value;
     sel.innerHTML="";
@@ -122,6 +184,9 @@
       }
     });
     if(!matched) sel.options[sel.options.length-1].selected=true;
+    // A client radio cannot exceed the AP's width; prune the list it just built.
+    var apW=parseInt(sel.dataset.wispApWidth||"0",10);
+    if(apW>0) capWidthOptions(sel,apW); else if(sel._cselRebuild===undefined) {}
     if(sel._cselRebuild) sel._cselRebuild();
   }
   function buildTxPowerOptions(pwrSel, txpower_list, curPwr) {
@@ -155,7 +220,11 @@
     if(wantedPwr===undefined) { var _p=document.getElementById("pwr-"+band); wantedPwr=_p?_p.value:""; }
     sel.disabled=true;
     function applyCapabilities(r){
-      sel.disabled=false;
+      // Re-enabling here would undo a lock applied while the request was in
+      // flight, so a client-locked radio stays disabled.
+      sel.disabled=!!(sel.dataset.wispLocked);
+      // Options are rebuilt below; re-apply the client's width ceiling after.
+      var _apW=parseInt(sel.dataset.wispApWidth||"0",10);
       if(!r||!r.channels||!r.channels.length) return;
       if(r.hw_max){
         if(_bandCfg[band]) _bandCfg[band].hw_max=r.hw_max;
@@ -192,10 +261,14 @@
       _radioCapWait[radio]={band:band,currentCh:currentCh,wantedPwr:wantedPwr};
       return;
     }
-    ajax("GET",BASE+"/get_channels?radio="+radio,null,applyCapabilities);
+    ajax("GET",BASE+"/get_channels?radio="+radio,null,function(r){
+      applyCapabilities(r);
+      // Last word: the visible width list must not offer more than the AP gives.
+      var _apW=parseInt(sel.dataset.wispApWidth||"0",10), _ht=document.getElementById("ht-"+band);
+      if(_apW>0&&_ht){ capWidthOptions(_ht,_apW); if(_ht._cselRebuild) _ht._cselRebuild(); }
+    });
   }
 
-  // ── Dirty tracking ────────────────────────────────────────────────────────────
   var _dirty = {};
   var _snapshot = {};
 
@@ -232,7 +305,6 @@
     updateUniversalSave();
   }
 
-  // ── Universal Save & Apply (all bands) ────────────────────────────────────────
   function anyPendingRadioChanges(){
     for(var k in _dirty) if(_dirty[k]) return true;
     return false;
@@ -283,7 +355,6 @@
     };
   }
 
-  // ── Change log builder ────────────────────────────────────────────────────────
   function _buildRadioChanges(band, snap) {
     if(!snap) return [];
     var lines=[];
@@ -295,7 +366,6 @@
     return lines;
   }
 
-  // ── Save ──────────────────────────────────────────────────────────────────────
   function _doSaveRadio(band, cb) {
     var rawHtmode=document.getElementById("ht-"+band).value;
     var noscan="0", htmode=rawHtmode;
@@ -343,7 +413,6 @@
     };
   }
 
-  // ── buildBandPanel (radio card only) ──────────────────────────────────────────
   function buildBandPanel(band, wData, countries) {
     var container=document.getElementById("bp-"+band); if(!container) return;
     container.innerHTML="";
@@ -384,8 +453,24 @@
        '</div>';
      container.appendChild(radioCard);
 
-    // Populate radio fields
     setVal("h-radio-sec-"+band,wData.radio_sec);
+    // A joined Wi-Fi client dictates its phy's channel (one channel per phy), but
+    // the width may be narrowed on purpose, so only Channel is locked.
+    if(wData.wisp){
+      var apName=wData.wisp.ssid||"an external access point";
+      // One banner explains the whole radio at once, instead of a stray label
+      // under each control: a phy carries a single channel, so the client owns it.
+      var note=document.createElement("div");
+      note.className="radio-wisp-note";
+      note.innerHTML='<strong>Connected to '+_esc(apName)+'</strong>'+
+        '<span>This radio is used as a Wi-Fi client, so its channel is locked to the access point\'s channel. '+
+        'Channel width can still be reduced, but not widened past the access point\'s '+
+        (wData.wisp.width>0?wData.wisp.width+" MHz":'width')+'.</span>';
+      var body=radioCard.querySelector(".nc-card-body");
+      if(body) body.insertBefore(note, body.firstChild);
+      // Applied after upgradeSelects(): rebuilding the select drops `disabled`.
+      applyWispLock(band,apName,wData.wisp.width);
+    }
     syncWidth(band,wData.wifi_gen||"11n",wData.htmode);
     var ht=wData.htmode;
     if(is2g&&wData.noscan==="1"&&ht&&ht.indexOf("40")!==-1) ht=ht+"_FORCE";
@@ -405,11 +490,12 @@
       }
     }
     upgradeSelects(container);
+    if(wData.wisp) applyWispLock(band,wData.wisp.ssid||"an external access point",wData.wisp.width);
     snapshotCard(band);
     updateUniversalSave();
   }
 
-  // ── Custom select engine ──────────────────────────────────────────────────────
+  // Custom select engine
   var _openCsel=null;
   document.addEventListener("click",function(e){
     if(!_openCsel) return;
@@ -504,10 +590,19 @@
         list.querySelectorAll(".csel-opt").forEach(function(o){o.classList.toggle("selected",o.dataset.val===sel.value);});
       }
       buildList(); syncDisplay();
+      // Mirror the native disabled state onto the visible control.
+      sel._cselLock=function(){
+        trigger.classList.toggle("csel-disabled",!!sel.disabled);
+        trigger.setAttribute("aria-disabled",sel.disabled?"true":"false");
+        if(sel.disabled) trigger.title=sel.title||"Locked";
+      };
+      sel._cselLock();
       sel._cselSync=syncDisplay;
       sel._cselRebuild=function(){buildList();syncDisplay();};
       trigger.addEventListener("click",function(e){
         e.stopPropagation();
+        // A disabled select must not open through its replacement UI.
+        if(sel.disabled){ e.preventDefault(); return; }
         if(_openCsel&&_openCsel.trigger!==trigger) cselCloseAll();
         if(list.classList.contains("open")){cselCloseAll();return;}
         var wrap2=document.querySelector(".nc-wrap");
@@ -522,7 +617,6 @@
     });
   }
 
-  // ── AJAX + Toast ──────────────────────────────────────────────────────────────
   function ajax(method, url, body, cb) {
   return EasySetup.ajax(method, url, body, cb);
 }
@@ -559,7 +653,6 @@
   }
   function hideSaving(){ document.getElementById("save-overlay").classList.remove("show"); }
 
-  // ── Load config ───────────────────────────────────────────────────────────────
   function loadConfig(){
     _radioCaps={}; _radioCapsReady=false; _radioCapWait={};
     ajax("GET",BASE+"/get_radio_capabilities",null,function(result){

@@ -4,10 +4,8 @@ var EYE_OFF = '<svg class="eye-off" width="17" height="17" viewBox="0 0 24 24" f
 var CHEVRON_DOWN = '<svg class="extra-opt-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>';
 var CHEVRON = '<svg class="csel-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>';
 
-// ── Theme ─────────────────────────────────────────────────────────────────────
 (function(){var wrap=document.querySelector(".nc-wrap");function apply(l){if(wrap)wrap.classList.toggle("theme-light",l);}var mq=window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)");apply(mq?!mq.matches:false);if(mq&&mq.addEventListener)mq.addEventListener("change",function(e){apply(!e.matches);});})();
 
-// ── Utilities ─────────────────────────────────────────────────────────────────
 function setVal(id,v){var e=document.getElementById(id);if(e)e.value=(v||"");}
 function setChk(id,v){var e=document.getElementById(id);if(e)e.checked=!!v;}
 function selVal(id,v){var e=document.getElementById(id);if(!e)return;for(var i=0;i<e.options.length;i++)if(e.options[i].value===v){e.selectedIndex=i;break;}if(e._cselSync)e._cselSync();}
@@ -34,24 +32,42 @@ function _setFieldError(el,msg){
 function _validateIfaceKey(enc,keyEl){keyEl.classList.remove("field-error");var errEl=keyEl.parentNode.querySelector(".field-error-msg");if(errEl)errEl.remove();if(enc!=="none"&&keyEl.value.length<8){keyEl.classList.add("field-error");var msg=document.createElement("span");msg.className="field-error-msg";msg.textContent="Password must be at least 8 characters.";msg.style.display="block";keyEl.insertAdjacentElement('afterend', msg);keyEl.focus();return false;}return true;}
 function _getFieldVal(id){var el=document.getElementById(id);if(!el)return null;if(el.type==="checkbox")return el.checked;return el.value;}
 
-// ── Band switch ───────────────────────────────────────────────────────────────
 var _guestActiveBand="2g";
+// Glide the active-tab highlight instead of snapping it to the new tab.
+function _bandPill(tabs,animate){
+  if(!tabs)return;
+  if(animate===undefined)animate=true;
+  var btn=tabs.querySelector(".band-tab.active");if(!btn)return;
+  var pill=tabs.querySelector(".band-pill");
+  if(!pill){
+    pill=document.createElement("div");pill.className="band-pill";
+    tabs.insertBefore(pill,tabs.firstChild);animate=false;
+    if(!tabs._pillWatch){tabs._pillWatch=true;
+      window.addEventListener("resize",function(){_bandPill(tabs,false);});
+      if(typeof ResizeObserver==="function")new ResizeObserver(function(){_bandPill(tabs,false);}).observe(tabs);}
+  }
+  var tr=tabs.getBoundingClientRect(),br=btn.getBoundingClientRect();
+  if(!br.width||!br.height)return;
+  if(!animate)pill.style.transition="none";
+  pill.style.width=br.width+"px";pill.style.height=br.height+"px";
+  pill.style.transform="translate("+(br.left-tr.left-tabs.clientLeft)+"px,"+(br.top-tr.top-tabs.clientTop)+"px)";
+  if(!animate){void pill.offsetWidth;pill.style.transition="";}
+}
 function switchGuestBand(band,btn){
   document.querySelectorAll(".guest-band-panel").forEach(function(p){p.classList.remove("active");});
   document.querySelectorAll("#guest-band-tabs .band-tab").forEach(function(b){b.classList.remove("active");});
   var panel=document.getElementById("gbp-"+band);if(panel)panel.classList.add("active");
   if(btn)btn.classList.add("active");
   _guestActiveBand=band;
+  _bandPill(btn&&btn.parentNode);
 }
 
-// ── Guest state ───────────────────────────────────────────────────────────────
 var _guestNetDirty=false,_guestNetSnap={},_guestDirty={},_guestSnap={};
 var _guestPendingDelete={},_guestBandCfg={},_existingSubnets={};
 var _wpa3Supported=false;
 
-// Build the Security <option> list. WPA3 (sae) is only offered when the
-// running wpad/hostapd supports SAE; an existing sae config is still rendered
-// (selected) so a saved WPA3 SSID stays representable if support is removed.
+// WPA3 only when the supplicant supports SAE; an existing sae config stays
+// selectable so a saved SSID doesn't lose its mode.
 function _encOpts(selected){
   var s=selected||"none";
   var o='<option value="none"'+(s==="none"?" selected":"")+'>Open</option>'+
@@ -74,7 +90,6 @@ function guestMarkClean(sfx){_guestDirty[sfx]=false;updateUniversalSave();}
 function guestMarkNetDirty(){_guestNetDirty=true;updateUniversalSave();var ip=document.getElementById("guest-ipaddr");if(ip)_guestUpdateDhcpPreview(ip.value);}
 function _guestUpdateDhcpPreview(ip){var el=document.getElementById("guest-dhcp-preview");if(!el)return;var m=(ip||"").trim().match(/^(\d+\.\d+\.\d+)\.\d+$/);el.textContent=m?m[1]+".100 \u2014 "+m[1]+".249":"\u2014";}
 
-// ── Delete staging ────────────────────────────────────────────────────────────
 function markDeleteGuestIface(band,ifaceIdx){
   var sfx="g-"+band+"-"+(ifaceIdx+1);
   var delBtn=document.getElementById("guest-delbtn-"+sfx);if(!delBtn)return;
@@ -85,7 +100,6 @@ function markDeleteGuestIface(band,ifaceIdx){
   updateUniversalSave();
 }
 
-// ── Build SSID card ───────────────────────────────────────────────────────────
 function _buildGuestSsidCard(band,n,ifd,insertBefore){
   var sfx="g-"+band+"-"+n,isNew=!(ifd.iface_sec&&ifd.iface_sec!=="");
   var roamOn=(ifd.bss_transition==="1"||ifd.ieee80211k==="1"),isolateOn=(ifd.isolate!=="0");
@@ -156,7 +170,6 @@ function _buildGuestSsidCard(band,n,ifd,insertBefore){
   return card;
 }
 
-// ── buildGuestBandPanel ───────────────────────────────────────────────────────
 function buildGuestBandPanel(band,wData){
   var container=document.getElementById("gbp-"+band);if(!container)return;
   container.innerHTML="";_guestBandCfg[band]=wData;
@@ -183,7 +196,6 @@ function cancelNewGuestSsid(btn){
   updateUniversalSave();
 }
 
-// ── Save functions ────────────────────────────────────────────────────────────
 function saveNewGuestSsid(band,ifaceIdx){
   var n=ifaceIdx+1,sfx="g-"+band+"-"+n;
   var radio_sec=(_getFieldVal("h-guest-radio-"+band)||"").trim();
@@ -273,7 +285,7 @@ function saveGuestIface(band,ifaceIdx){
     });
   };
 }
-// ── Universal Save & Apply (all bands) ────────────────────────────────────────
+
 function updateUniversalSave(){
   var bar=document.getElementById("universal-save-bar");
   var btn=document.getElementById("usb-apply");
@@ -423,7 +435,6 @@ function saveAllGuest(band){
   };
 }
 
-// ── pollGuest ─────────────────────────────────────────────────────────────────
 function pollGuest(){
   return _guestPoll.refresh();
 }
@@ -437,7 +448,6 @@ function _refreshGuest(){
 }
 var _guestPoll=EasySetup.createPoll(_refreshGuest,8);
 
-// ── fixGuestDeps ──────────────────────────────────────────────────────────────
 function fixGuestDeps(){
   var btn=document.getElementById("btn-fix-guest-dep"),msg=document.getElementById("guest-dep-msg");
   if(btn)btn.disabled=true;if(msg)msg.textContent="Resolving dependencies... please wait.";
@@ -447,7 +457,7 @@ function fixGuestDeps(){
   });
 }
 
-// ── Custom select engine ──────────────────────────────────────────────────────
+// Custom select engine
 var _openCsel=null;
 document.addEventListener("click",function(e){if(!_openCsel)return;var list=document.getElementById(_openCsel.listId);if(list&&list.contains(e.target))return;if(_openCsel.trigger.contains(e.target))return;cselCloseAll();});
 document.addEventListener("touchend",function(e){if(!_openCsel)return;var list=document.getElementById(_openCsel.listId);if(list&&list.contains(e.target))return;if(_openCsel.trigger.contains(e.target))return;cselCloseAll();},true);
@@ -470,8 +480,6 @@ function upgradeSelects(root){
   });
 }
 
-// ── AJAX + Toast ──────────────────────────────────────────────────────────────
-
 function ajax(method, url, body, cb) {
   return EasySetup.ajax(method, url, body, cb);
 }
@@ -482,7 +490,6 @@ function dismissBanner(){var overlay=document.getElementById("toast-overlay");if
 function showSaving(text,sub){document.getElementById("save-overlay-text").textContent=text||"Saving...";document.getElementById("save-overlay-sub").textContent=sub||"Please wait";document.getElementById("save-overlay").classList.add("show");}
 function hideSaving(){document.getElementById("save-overlay").classList.remove("show");}
 
-// ── loadGuestConfig ───────────────────────────────────────────────────────────
 function loadGuestConfig(){
   ajax("GET",BASE+"/get_guest_config",null,function(cfg){
     if(!cfg||cfg.error){toast("err",(cfg&&cfg.error)||"Failed to load guest config");return;}

@@ -20,13 +20,12 @@
     var _meshDirty = {};
     var _meshPendingDelete = {};
     var _meshSnapshot = {};
+    var _meshData = [];
     var _smartCandidates = [];
     var _wpa3Supported = false;
 
-    // Build the Security <option> list for Smart AP cards (Open/WPA2/WPA-WPA2/WPA3).
-    // WPA3 (sae) is only offered when the running wpad/hostapd supports SAE; an
-    // existing sae config is still rendered (selected) so a saved WPA3 SSID
-    // stays representable if support is later removed.
+    // WPA3 only when the supplicant supports SAE; an existing sae config stays
+    // selectable even if support was removed.
     function _encOpts(selected) {
       var s = selected || "none";
       var o = '<option value="none" ' + (s === 'none' ? 'selected' : '') + '>Open</option>' +
@@ -38,7 +37,7 @@
       return o;
     }
 
-    // ── Theme ─────────────────────────────────────────────────────────────────────
+    // Theme
     (function initTheme() {
       var wrap = document.querySelector(".nc-wrap");
       function apply(isLight) { if (wrap) wrap.classList.toggle("theme-light", isLight); }
@@ -47,7 +46,7 @@
       if (mq && mq.addEventListener) mq.addEventListener("change", function (e) { apply(!e.matches); });
     })();
 
-    // ── Custom select engine ──────────────────────────────────────────────────────
+    // Custom select engine
     var _openCsel = null;
 
     document.addEventListener("click", function (e) {
@@ -240,7 +239,6 @@
       var iso = document.getElementById("iso-" + sfx).checked;
       var wnm = document.getElementById("wnm-" + sfx).checked;
 
-      // Update warning visibility
       var warn = document.getElementById("roam-warn-" + sfx);
       if (warn) warn.style.display = roam ? "none" : "flex";
 
@@ -312,7 +310,6 @@
       updateUniversalSave();
     }
 
-    
     function ajax(method, url, body, cb) {
   return EasySetup.ajax(method, url, body, cb);
 }
@@ -366,6 +363,7 @@
       _meshDirty = {};
       _meshPendingDelete = {};
       _meshSnapshot = {};
+      _meshData = ssids || [];
       _smartCandidates = candidates || [];
       updateUniversalSave();
 
@@ -490,6 +488,164 @@
       }
     }
 
+    // Restoring a wifi-device is a real radio change, so it goes through the
+    // normal confirm overlay instead of applying behind the toggle.
+    function restoreSmartRadios(sfx) {
+      var card = document.querySelector('.nc-card.ssid-card[data-sfx="' + sfx + '"]');
+      if (!card) return;
+      var idx = _meshData.findIndex(function (s) { return s && String(s.ssid) === card.getAttribute("data-old-ssid"); });
+      var s = idx >= 0 ? _meshData[idx] : null;
+      if (!s) return;
+      var r = radioState(s);
+      if (!r.deviceOff.length) return;
+      var names = r.deviceOff.map(function (b) { return bandLabel(b.band); }).join(", ");
+      var overlay = document.getElementById('ssid-confirm-overlay');
+      var yesBtn = document.getElementById('ssid-confirm-yes');
+      var msgEl = document.getElementById('ssid-confirm-msg');
+      if (msgEl) msgEl.textContent = "Enable the " + names + " radio for SSID: " + s.ssid + "? Clients on the other bands will briefly disconnect.";
+      if (!overlay || !yesBtn) return;
+      overlay.classList.add('show');
+      yesBtn.onclick = function () {
+        overlay.classList.remove('show');
+        document.getElementById("save-overlay").classList.add("show");
+        var body = "ssid=" + encodeURIComponent(s.ssid) +
+          "&old_ssid=" + encodeURIComponent(s.ssid) +
+          "&enc=" + encodeURIComponent(s.encryption || "none") +
+          "&key=" + encodeURIComponent(s.key || "") +
+          "&hidden=" + encodeURIComponent(s.hidden || "0") +
+          "&disabled=0" +
+          "&roam=" + encodeURIComponent((s.bss_transition === "1" || s.ieee80211k === "1") ? "1" : "0") +
+          "&isolate=" + encodeURIComponent(s.isolate || "0") +
+          "&wnm=" + encodeURIComponent(s.wnm_sleep_mode || "0") +
+          "&restore_devices=1";
+        ajax("POST", BASE + "/save_smart_ap", body, function (res) {
+          document.getElementById("save-overlay").classList.remove("show");
+          if (res && res.success) {
+            toast("ok", res.message || "Radio re-enabled");
+            loadConfig();
+          } else {
+            toast("err", (res && res.message) || "Failed to enable the radio");
+          }
+        });
+      };
+    }
+
+    function bandLabel(b) {
+      return b === "2g" ? "2.4GHz" : b === "5g" ? "5GHz" : b === "5gb" ? "5GHz-2" : b === "6g" ? "6GHz" : (b || "Radio");
+    }
+
+    // One switch can't describe a Smart AP whose radios disagree: a disabled
+    // wifi-device takes its interface down even when the SSID is enabled.
+    function radioState(s) {
+      var bands = (s && s.bands) || [];
+      var live = bands.filter(function (b) { return b.active; });
+      var dark = bands.filter(function (b) { return !b.active; });
+      // Device-off and iface-off are different faults; keep them apart.
+      var deviceOff = dark.filter(function (b) { return b.device_disabled; });
+      var ifaceOff = dark.filter(function (b) { return !b.device_disabled && b.iface_disabled; });
+      return {
+        bands: bands, live: live, dark: dark,
+        state: s && s.state ? s.state : (dark.length ? (live.length ? "partial" : "disabled") : "active"),
+        deviceOff: deviceOff,
+        ifaceOff: ifaceOff,
+        // The toggle follows the SSID's own flags, not "any band live".
+        allBandsOn: s && s.disabled === "1" ? false : !ifaceOff.length
+      };
+    }
+
+    function stateBanner(s, sfx) {
+      var r = radioState(s);
+      if (r.state === "active" || !r.bands.length) return "";
+      var liveText = r.live.length
+        ? "Broadcasting on " + r.live.map(function (b) { return bandLabel(b.band); }).join(", ") + "."
+        : "Not broadcasting on any radio.";
+      var darkText = r.dark.map(function (b) {
+        return bandLabel(b.band) + (b.device_disabled ? " (radio disabled)" : " (SSID disabled)");
+      }).join(", ");
+      if (r.state === "partial") {
+        return '<div class="card-error-badge smart-ap-state-warn" style="background:rgba(240,180,50,0.1);border-color:rgba(240,180,50,0.3);color:#f0b432;margin-bottom:12px">' +
+          '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="margin-right:8px;flex-shrink:0"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>' +
+          '<div><b>Partially broadcasting.</b> ' + liveText + ' Off: ' + darkText + '. ' +
+          'Devices on the missing band will not see this network or roam across it.</div></div>';
+      }
+      return '<div class="card-error-badge smart-ap-state-off" style="margin-bottom:12px">' +
+        '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="margin-right:8px;flex-shrink:0"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>' +
+        '<div><b>Not broadcasting.</b> Disabled on ' + darkText + '.</div></div>';
+    }
+
+    // One row per band: its state, why it is dark, and its own switch.
+    function bandRows(s, sfx) {
+      var r = radioState(s);
+      if (r.bands.length < 2) return "";
+      var rows = r.bands.map(function (b) {
+        var on = !!b.active;
+        var why = on ? "" : (b.device_disabled ? "Radio disabled" : "SSID disabled");
+        return '<div class="smart-ap-band-row" data-band="' + esc(b.band) + '">' +
+          '<span class="band-toggle">' +
+          '<label class="toggle">' +
+          '<input type="checkbox" class="band-en" data-sfx="' + sfx + '" data-band-sec="' + esc(b.iface_sec) + '" data-device-sec="' + esc(b.radio_sec) + '" ' +
+          (on ? "checked" : "") + ' onchange="toggleBand(this)">' +
+          '<div class="tog-track"></div><div class="tog-thumb"></div>' +
+          '</label></span>' +
+          '<span class="band-name">' + bandLabel(b.band) + '</span>' +
+          '<span class="band-state' + (on ? " on" : "") + '">' + (on ? "Broadcasting" : why) + '</span>' +
+          '</div>';
+      }).join("");
+      return '<div class="smart-ap-bands">' +
+        '<div class="smart-ap-bands-head">Per-band state</div>' + rows + '</div>';
+    }
+
+    function esc(v) {
+      return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) {
+        return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c];
+      });
+    }
+
+    // One RPC clears both flags that can hold a band down.
+    function toggleBand(input) {
+      var sfx = input.getAttribute("data-sfx");
+      var bandSec = input.getAttribute("data-band-sec");
+      var devSec = input.getAttribute("data-device-sec");
+      var on = input.checked;
+      var label = bandLabel(input.parentNode.parentNode.querySelector(".band-name").textContent);
+      var overlay = document.getElementById('ssid-confirm-overlay');
+      var yesBtn = document.getElementById('ssid-confirm-yes');
+      var msgEl = document.getElementById('ssid-confirm-msg');
+      if (msgEl) msgEl.textContent = (on ? "Enable " : "Disable ") + label + " for this SSID? Clients on that band will briefly disconnect.";
+      if (!overlay || !yesBtn) { input.checked = !on; return; }
+      overlay.classList.add("show");
+      yesBtn.onclick = function () {
+        overlay.classList.remove("show");
+        document.getElementById("save-overlay").classList.add("show");
+        var body = "target=both&iface_sec=" + encodeURIComponent(bandSec) +
+          "&device_sec=" + encodeURIComponent(devSec) +
+          "&enabled=" + (on ? "1" : "0");
+        ajax("POST", BASE + "/save_radio_enabled", body, function (res) {
+          document.getElementById("save-overlay").classList.remove("show");
+          // Pending means the change may still roll back.
+          if (res && res.pending) {
+            toast("err", res.message || "Changes are still awaiting confirmation.");
+            loadConfig();
+            return;
+          }
+          if (res && res.success) {
+            toast("ok", res.message || (label + (on ? " enabled" : " disabled")));
+            loadConfig();
+          } else {
+            toast("err", (res && res.message) || ("Failed to change " + label));
+            input.checked = !on;
+          }
+        });
+      };
+    }
+
+    function restoreDeviceText(s) {
+      var r = radioState(s);
+      if (!r.deviceOff.length) return "";
+      var names = r.deviceOff.map(function (b) { return bandLabel(b.band); }).join(", ");
+      return "The " + names + " radio is disabled at the device level, which overrides this SSID being enabled. Restore it?";
+    }
+
     function createSsidCard(s, idx) {
       var isNew = !s;
       var card = document.createElement("div");
@@ -499,18 +655,21 @@
       var ssidValue = s ? s.ssid : "";
       var encValue = s ? s.encryption : "none";
       var roamOn = s ? (s.bss_transition === "1" || s.ieee80211k === "1") : true;
+      var rs = radioState(s);
+      var needsRestore = !isNew && rs.deviceOff.length > 0;
 
       card.innerHTML =
         '<div class="nc-card-head' + (isNew ? ' head-new-ssid' : '') + '">' +
         '<div class="nc-card-head-left">' +
         '<h2>' + (isNew ? 'New SSID' : 'SSID: ' + ssidValue) + '</h2>' +
         '<span class="smart-ap-badge">Smart AP</span>' +
+        (!isNew && s.state === 'partial' ? '<span class="smart-ap-partial-badge">Partially live</span>' : '') +
         '</div>' +
         '<div class="nc-card-head-right">' +
         '<div class="tog-wrap">' +
         '<span class="tog-lbl">Enabled</span>' +
         '<label class="toggle">' +
-        '<input type="checkbox" id="en-' + sfx + '" ' + (isNew || (s && s.disabled !== "1") ? "checked" : "") + ' onchange="meshMarkDirty(\'' + sfx + '\')">' +
+        '<input type="checkbox" id="en-' + sfx + '" ' + (isNew || rs.allBandsOn ? "checked" : "") + ' onchange="meshMarkDirty(\'' + sfx + '\')">' +
         '<div class="tog-track"></div><div class="tog-thumb"></div>' +
         '</label>' +
         '</div>' +
@@ -518,6 +677,15 @@
         '</div>' +
         '<div class="nc-card-body">' +
         (s && !s.network ? '<div class="card-error-badge"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg> No Interface Assigned: This SSID will not be functional until it is assigned to a network interface.</div>' : '') +
+        (isNew ? "" : bandRows(s, sfx)) +
+        stateBanner(s, sfx) +
+        (needsRestore
+          ? '<div class="card-error-badge smart-ap-restore" style="background:rgba(78,168,255,0.1);border-color:rgba(78,168,255,0.3);color:var(--accent);margin-bottom:12px;align-items:center;justify-content:space-between">' +
+            '<div style="display:flex;align-items:center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="margin-right:8px;flex-shrink:0"><path d="M23 4v7h-7"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 11"/></svg>' +
+            '<span>' + restoreDeviceText(s) + '</span></div>' +
+            '<button class="nc-btn" id="restore-' + sfx + '" onclick="restoreSmartRadios(\'' + sfx + '\')" style="height:24px;min-width:auto;padding:0 8px;font-size:0.65rem;background:rgba(78,168,255,0.12);color:var(--accent);border:1px solid rgba(78,168,255,0.3);margin-left:8px;flex-shrink:0">Enable Radio</button>' +
+            '</div>'
+          : '') +
         '<div id="roam-warn-' + sfx + '" class="card-error-badge" style="background:rgba(240,180,50,0.1);border-color:rgba(240,180,50,0.3);color:#f0b432;margin-bottom:12px;display:' + (roamOn ? 'none' : 'flex') + ';align-items:center;justify-content:space-between">' +
         '<div style="display:flex;align-items:center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="margin-right:8px"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>' +
         '<span>Roaming Assist is disabled. This is recommended for unified Smart APs to ensure smooth device handoff.</span></div>' +
@@ -715,7 +883,17 @@
           return;
         }
 
-        tasks.push({
+        // Save per-band intent so one band can stay off while the SSID is on.
+        var r = radioState(_meshData[sfx] || null);
+        var sendBands = null;
+        if (r.bands.length > 1) {
+          var offBands = r.bands.filter(function (b) { return b.iface_disabled || b.device_disabled; })
+            .map(function (b) { return b.band; });
+          if (!en && offBands.length !== r.bands.length) sendBands = r.bands.map(function (b) { return b.band; });
+          else if (en) sendBands = offBands;
+        }
+
+        var task = {
           type: "save",
           ssid: ssid,
           old_ssid: card.getAttribute("data-old-ssid") || "",
@@ -726,7 +904,11 @@
           roam: roam ? "1" : "0",
           isolate: iso ? "1" : "0",
           wnm: wnm ? "1" : "0"
-        });
+        };
+        if (sendBands) task.disabled_bands = sendBands.join(" ");
+        // Enabling the SSID may lift a disabled radio; disabling never does.
+        if (en) task.restore_devices = "1";
+        tasks.push(task);
       });
 
       if (tasks.length === 0) return;
@@ -779,7 +961,9 @@
               "&disabled=" + t.disabled +
               "&roam=" + t.roam +
               "&isolate=" + t.isolate +
-              "&wnm=" + t.wnm;
+              "&wnm=" + t.wnm +
+              (t.disabled_bands ? "&disabled_bands=" + encodeURIComponent(t.disabled_bands) : "") +
+              (t.restore_devices ? "&restore_devices=1" : "");
 
             ajax("POST", BASE + "/save_smart_ap", body, function (r) {
               if (r.pending) {

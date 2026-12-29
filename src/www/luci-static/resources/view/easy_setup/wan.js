@@ -4,9 +4,9 @@ var _liveProto  = null;
 var _activePage = "wan";
 var _activeBand = "2g";
 var _cfgLoaded  = false;
+var _wispUplink = false;   // a Wi-Fi client is the active internet connection
 
 
-// -- Utility helpers ----------------------------------------------------------
 function setVal(id, v)  { var e=document.getElementById(id); if(e) e.value=(v||""); }
 function setChk(id, v)  { var e=document.getElementById(id); if(e) e.checked=!!v; }
 function selVal(id, v)  {
@@ -17,7 +17,6 @@ function selVal(id, v)  {
 function setText(id, v) { var e=document.getElementById(id); if(e) e.textContent=(v||"-"); }
 function getEl(id)      { return document.getElementById(id); }
 
-// -- Eye toggle ---------------------------------------------------------------
 function toggleEye(btn, id) {
   var el=document.getElementById(id);
   var showing=el.type==="password";
@@ -26,7 +25,6 @@ function toggleEye(btn, id) {
   btn.setAttribute("aria-label",showing?"Hide password":"Show password");
 }
 
-// -- Password key visibility --------------------------------------------------
 function toggleKey(wrapId, enc) {
   var el=document.getElementById(wrapId);
   if(el) el.style.display=(enc==="none"?"none":"");
@@ -38,7 +36,6 @@ function dimCard(id, dim) {
 }
 
 
-// -- DNS list helpers ---------------------------------------------------------
 // Structure per proto: #dns-block-{proto} contains
 //   #dns-pri-{proto}  always-visible primary input
 //   #dns-sec-{proto}  always-visible secondary input
@@ -91,23 +88,26 @@ function dnsAddEntry(proto) {
   if (saveAllBtn) saveAllBtn.disabled = false;
 }
 
-// -- WAN proto tab builder ----------------------------------------------------
-var PROTO_LABELS = {dhcp:"DHCP", static:"Static IP", pppoe:"PPPoE"};
+var PROTO_LABELS = {dhcp:"DHCP", static:"Static IP", pppoe:"PPPoE", wisp:"WISP/Wireless"};
 
-function buildProtoTabs(currentProto) {
+function markProtoCurrent(currentProto) {
   var sel = document.getElementById("proto-select");
   if (!sel) return;
-  // Update option labels to show which is current
   Array.from(sel.options).forEach(function(opt) {
     var label = PROTO_LABELS[opt.value] || opt.value.toUpperCase();
     opt.textContent = (opt.value === currentProto) ? label + " (Current)" : label;
   });
-  sel.value = currentProto;
   // Rebuild list so option text (including "(Current)") updates in the dropdown list
   if (sel._cselRebuild) sel._cselRebuild(); else if (sel._cselSync) sel._cselSync();
 }
 
-// -- WAN dirty / snapshot tracking --------------------------------------------
+function buildProtoTabs(currentProto) {
+  markProtoCurrent(currentProto);
+  var sel = document.getElementById("proto-select");
+  if (sel) sel.value = currentProto;
+}
+
+// Dirty tracking
 var _wanSnapshot = {};
 var _wanDirty = false;
 
@@ -128,6 +128,7 @@ function _getWanFields() {
     dnsListStatic:_getDnsList("static").join(","),
     dnsListPppoe:_getDnsList("pppoe").join(","),
     pktSteering: (document.getElementById("pkt-steer-sel")||{}).value||"0",
+    allservers: _allServersOn(),
     wanIpv6: !!(document.getElementById("ipv6-wan-tog")||{}).checked,
     lanIpv6: !!(document.getElementById("ipv6-lan-tog")||{}).checked
   };
@@ -210,7 +211,6 @@ function wanMarkClean() {
 }
 
 
-// -- applyConfig: wire everything from the loaded config ----------------------
 function applyConfig(cfg) {
   wanProto=cfg.proto||"dhcp";
 
@@ -252,36 +252,34 @@ function applyConfig(cfg) {
   // Show/hide the "not configured" toggle and attention banner
   _updateWanPortVisibility(!!cfg.wan_configured);
 
-  // Populate DNS fields per-protocol -- fully isolated, no cross-contamination.
-  // Backend should return dhcp_peerdns/dhcp_dns, static_dns, pppoe_peerdns/pppoe_dns.
-  // Falls back to global cfg.peerdns/cfg.dns only for the currently active protocol.
+  // Per-protocol DNS, falling back to the global values for the active proto only.
   var activeProto = wanProto;
   var globalPeer = (cfg.peerdns !== false);
   var globalDns  = cfg.dns || [];
 
-  // -- DHCP --
+  // DHCP
   var dhcpPeer = (cfg.dhcp_peerdns !== undefined) ? !!cfg.dhcp_peerdns
                : (activeProto === "dhcp" ? globalPeer : true);
   var dhcpDns  = cfg.dhcp_dns  || (activeProto === "dhcp" && !dhcpPeer ? globalDns : []);
   setChk("peer-dns-tog", dhcpPeer);
-  var manualDns=document.getElementById("dns-manual");
-  if(manualDns) manualDns.style.display=dhcpPeer?"none":"block";
+  _setDnsOverrideVisible("dns-manual", dhcpPeer);
   _setDnsList("dhcp", dhcpPeer ? [] : dhcpDns);
 
-  // -- Static --
+  // Static
   var staticDns = cfg.static_dns || (activeProto === "static" ? globalDns : []);
   _setDnsList("static", staticDns);
 
-  // -- PPPoE --
+  // PPPoE
   var pppoePeer = (cfg.pppoe_peerdns !== undefined) ? !!cfg.pppoe_peerdns
                 : (activeProto === "pppoe" ? globalPeer : true);
   var pppoeDns  = cfg.pppoe_dns || (activeProto === "pppoe" && !pppoePeer ? globalDns : []);
   setChk("pppoe-peer-dns-tog", pppoePeer);
-  var pppManual=document.getElementById("pppoe-dns-manual");
-  if(pppManual) pppManual.style.display=pppoePeer?"none":"block";
+  _setDnsOverrideVisible("pppoe-dns-manual", pppoePeer);
   _setDnsList("pppoe", pppoePeer ? [] : pppoeDns);
 
-  buildProtoTabs(wanProto);
+  var liveProto = cfg.live_proto || wanProto;
+  _wispUplink = !!cfg.wisp_configured || cfg.live_proto === "wisp";
+  buildProtoTabs(liveProto);
   document.querySelectorAll(".proto-panel").forEach(function(el){el.classList.remove("active");});
   var panel=document.getElementById("pp-"+wanProto);
   if(panel) panel.classList.add("active");
@@ -289,11 +287,10 @@ function applyConfig(cfg) {
   var _titleEl=document.getElementById("proto-settings-title");
   if(_titleEl) _titleEl.textContent=_titleMap[wanProto]||"Protocol Settings";
 
-  var protoLabels={dhcp:"DHCP",static:"Static IP",pppoe:"PPPoE"};
-  setText("w-proto",protoLabels[wanProto]||wanProto.toUpperCase());
+  setText("w-proto",PROTO_LABELS[wanProto]||wanProto.toUpperCase());
   setText("cur-mac", cfg.live_mac||"-");
   setVal("wan-mac",  cfg.mac||"");  // cfg.mac is the UCI macaddr override, empty = not set
-  _liveProto=wanProto;
+  _liveProto=liveProto;
   var conninfo=document.getElementById("conninfo-card");
   if(conninfo) conninfo.style.display="";
 
@@ -302,11 +299,9 @@ function applyConfig(cfg) {
     setInfo("w-gw",cfg.live_gw);
   }
 
-  // Take snapshot of WAN fields for dirty tracking
   setTimeout(function(){ wanSnapshotNow(); protoSnapshotNow(); }, 0);
-  // Apply offload toggles from config
+  _setAllServers(cfg.allservers === true);
   applyOffloadState(cfg.flow_offload, cfg.hw_flow_offload);
-  // Apply packet steering state
   var psSel = document.getElementById("pkt-steer-sel");
   if(psSel) {
     var psVal = String(cfg.packet_steering || "0");
@@ -321,12 +316,12 @@ function applyConfig(cfg) {
     psBadge.style.display = psActive ? "" : "none";
   }
 
-  // IPv6 toggles
   setChk("ipv6-wan-tog", cfg.wan_ipv6 !== false);
   setChk("ipv6-lan-tog", cfg.lan_ipv6 !== false);
   _updateIpv6Badge("wan", cfg.wan_ipv6 !== false);
   _updateIpv6Badge("lan", cfg.lan_ipv6 !== false);
   _updateIpv6MismatchWarn();
+  _updateAdvancedForProto(wanProto);
 
 
   _cfgLoaded=true;
@@ -339,7 +334,6 @@ function loadConfig() {
   });
 }
 
-// -- Live status --------------------------------------------------------------
 function setInfo(id, val, loading) {
   var e=document.getElementById(id); if(!e) return;
   if(loading){e.textContent="";e.className="conninfo-val loading";return;}
@@ -348,8 +342,198 @@ function setInfo(id, val, loading) {
   e.className="conninfo-val"+(ok?"":" empty");
 }
 
-// Show a spinner on the IPv6 value fields while the address is being negotiated.
-// `pending` = true -> spin + "Obtaining address…" on the status field; false -> clear.
+// Info cells are narrow: show the first servers, fold the rest into a +N chip
+// that opens the full list.
+var _DNS_VISIBLE = 2;
+var _dnsCells = {};   // full list per cell id
+var _dnsPop = null;   // {layer, button, cellId, signature}
+
+function _dnsList(value) {
+  if (Array.isArray(value)) value = value.join(", ");
+  return String(value || "").split(",")
+    .map(function(s){ return s.trim(); })
+    .filter(function(s){ return s !== "" && s !== "N/A" && s !== "-"; });
+}
+
+function _setDnsInfo(id, value) {
+  var el = document.getElementById(id);
+  if (!el) return;
+  var list = _dnsList(value);
+  _dnsCells[id] = list;
+  el.textContent = "";
+  if (!list.length) {
+    el.className = "conninfo-val empty";
+    el.textContent = "-";
+    if (el.removeAttribute) el.removeAttribute("title"); else el.title = "";
+    _dnsPopSync(id, null, null);
+    return;
+  }
+  el.className = "conninfo-val";
+  var main = document.createElement("span");
+  main.className = "conninfo-dns-list";
+  var more = document.createElement("button");
+  more.type = "button";
+  more.className = "conninfo-dns-more";
+  more.setAttribute("aria-haspopup", "dialog");
+  more.setAttribute("aria-expanded", "false");
+  more.dataset.dnsCell = id;
+  more.title = "Show every DNS server";
+  el.appendChild(main);
+  el.appendChild(more);
+  function render(count) {
+    main.textContent = list.slice(0, count).join(", ");
+    var rest = list.length - count;
+    more.textContent = rest > 0 ? "+" + rest : "";
+    more.style.display = rest > 0 ? "" : "none";
+  }
+  var shown = Math.min(_DNS_VISIBLE, list.length);
+  render(shown);
+  // Drop servers until what's left fits whole; a half-cut address reads as a
+  // broken value. clientWidth is 0 while the card is hidden.
+  while (shown > 1 && main.clientWidth > 0 && main.scrollWidth > main.clientWidth + 1) {
+    shown -= 1;
+    render(shown);
+  }
+  // The chip already opens the full list; without one, the tooltip is the only
+  // way to read an ellipsized value.
+  var hasChip = more.style.display !== "none";
+  if (hasChip && el.removeAttribute) el.removeAttribute("title"); else el.title = hasChip ? "" : list.join(",  ");
+  _dnsPopSync(id, hasChip ? more : null, list);
+}
+
+// Full DNS list popover
+// A fixed layer inside .nc-wrap: the block's overflow can't clip it and the
+// theme variables still apply.
+function _dnsPopLabel(cell) {
+  if (!cell || !cell.querySelector) return "DNS";
+  var lbl = cell.querySelector(".conninfo-lbl");
+  return (lbl && lbl.textContent.trim()) || "DNS";
+}
+
+function _dnsPopClose() {
+  if (!_dnsPop) return;
+  if (_dnsPop.layer.parentNode) _dnsPop.layer.parentNode.removeChild(_dnsPop.layer);
+  _dnsPop.button.classList.remove("open");
+  _dnsPop.button.setAttribute("aria-expanded", "false");
+  _dnsPop = null;
+}
+
+// Every status poll rebuilds the cells, so re-point the popover at the new chip
+// instead of keeping a detached one.
+function _dnsPopSync(id, button, list) {
+  if (!_dnsPop || _dnsPop.cellId !== id) return;
+  if (!button || !list || _dnsPop.signature !== list.join("|")) { _dnsPopClose(); return; }
+  _dnsPop.button = button;
+  button.classList.add("open");
+  button.setAttribute("aria-expanded", "true");
+  _dnsPopPosition();
+}
+
+function _dnsPopPosition() {
+  if (!_dnsPop) return;
+  var layer = _dnsPop.layer, button = _dnsPop.button;
+  if (!button || !button.getBoundingClientRect) { _dnsPopClose(); return; }
+  var rect = button.getBoundingClientRect();
+  // Detached chip has no box: close instead of floating in place.
+  if (!rect.width && !rect.height) { _dnsPopClose(); return; }
+  // clientWidth/Height exclude the scrollbar, innerWidth/Height include it; using
+  // the latter pushed the right edge of the list under the scrollbar.
+  var doc = document.documentElement;
+  var vw = doc.clientWidth || window.innerWidth, vh = doc.clientHeight || window.innerHeight;
+  var box = layer.getBoundingClientRect();
+  var left = rect.left;
+  if (left + box.width > vw - 8) left = vw - box.width - 8;
+  if (left < 8) left = 8;
+  layer.style.left = left + "px";
+  // Below the chip by default; above it when the list would fall off the screen.
+  if (rect.bottom + 6 + Math.min(box.height, 160) <= vh - 8 || rect.top < vh / 2) {
+    layer.style.top = (rect.bottom + 6) + "px";
+    layer.style.bottom = "";
+    layer.classList.remove("flip-up");
+  } else {
+    layer.style.top = "";
+    layer.style.bottom = (vh - rect.top + 6) + "px";
+    layer.classList.add("flip-up");
+  }
+}
+
+function _dnsPopOpen(button, list) {
+  _dnsPopClose();
+  var layer = document.createElement("div");
+  layer.className = "dns-pop";
+  layer.setAttribute("role", "dialog");
+  var head = document.createElement("div");
+  head.className = "dns-pop-head";
+  var title = document.createElement("span");
+  title.className = "dns-pop-title";
+  title.textContent = _dnsPopLabel(button.closest ? button.closest(".conninfo-cell") : null);
+  var count = document.createElement("span");
+  count.className = "dns-pop-count";
+  count.textContent = list.length + (list.length === 1 ? " server" : " servers");
+  head.appendChild(title);
+  head.appendChild(count);
+  layer.appendChild(head);
+  var rows = document.createElement("ol");
+  rows.className = "dns-pop-list";
+  for (var i = 0; i < list.length; i++) {
+    var li = document.createElement("li");
+    var idx = document.createElement("span");
+    idx.className = "dns-pop-idx";
+    idx.textContent = (i + 1) + ".";
+    var val = document.createElement("span");
+    val.className = "dns-pop-val";
+    val.textContent = list[i];
+    li.appendChild(idx);
+    li.appendChild(val);
+    rows.appendChild(li);
+  }
+  layer.appendChild(rows);
+  (document.querySelector(".nc-wrap") || document.body).appendChild(layer);
+  _dnsPop = {layer: layer, button: button, cellId: button.dataset.dnsCell, signature: list.join("|")};
+  button.classList.add("open");
+  button.setAttribute("aria-expanded", "true");
+  _dnsPopPosition();
+}
+
+function _dnsPopToggle(button, list) {
+  if (_dnsPop && _dnsPop.button === button) { _dnsPopClose(); return; }
+  _dnsPopOpen(button, list);
+}
+
+// One delegated listener survives the poll-driven re-render of the cells.
+document.addEventListener("click", function (e) {
+  var target = e.target;
+  var chip = target && target.closest ? target.closest(".conninfo-dns-more") : null;
+  if (chip) {
+    var cell = chip.closest(".conninfo-cell");
+    var listEl = cell && cell.querySelector(".conninfo-dns-list");
+    var all = _dnsCells[chip.dataset.dnsCell];
+    if (listEl && all && all.length) _dnsPopToggle(chip, all);
+    return;
+  }
+  if (_dnsPop && _dnsPop.layer.contains(target)) return;
+  _dnsPopClose();
+});
+
+document.addEventListener("keydown", function (e) {
+  if (_dnsPop && (e.key === "Escape" || e.key === "Esc")) { _dnsPopClose(); }
+});
+
+(function () {
+  var frame = null;
+  function follow() {
+    frame = null;
+    _dnsPopPosition();
+  }
+  function schedule() {
+    if (!_dnsPop || frame !== null) return;
+    frame = window.requestAnimationFrame ? window.requestAnimationFrame(follow) : window.setTimeout(follow, 16);
+  }
+  window.addEventListener("scroll", schedule, true);
+  window.addEventListener("resize", schedule);
+})();
+
+// Spinner on the IPv6 fields while the address is being negotiated.
 function setIpv6Loading(pending) {
   var fields = ["w6-ip","w6-gw","w6-dns"];
   fields.forEach(function(id){
@@ -381,13 +565,12 @@ function _refreshWan() {
   return ajax("GET",BASE+"/status_wan?fast=1",null,function(s){
     if(!s || s.error || s.success === false) return;
     var _notCfg = (s.wan_port==="not_configured");
-    // Live show/hide WAN port selector based on current configured state
     _updateWanPortVisibility(!_notCfg);
 
-    // -- Disconnected inline notice (inside Connection Type card) ---------
+    // Disconnected notice
     var discNotice = document.getElementById("wan-disc-notice");
     if (discNotice) {
-      var showDisc = !_notCfg && s.wan_port === "disconnected";
+      var showDisc = !_notCfg && s.wan_port === "disconnected" && !s.wisp_configured;
       discNotice.classList.toggle("show", showDisc);
     }
 
@@ -401,24 +584,25 @@ function _refreshWan() {
         el.title=(checking || s.internet_pending || s.internet_stale)?"Connectivity check pending; local WAN status is current.":"";
         if(s.internet_checked_at) el.title += " Last check: " + s.internet_checked_at;
     }
-    var protoLabels={dhcp:"DHCP",static:"Static IP",pppoe:"PPPoE"};
-    setText("w-proto",protoLabels[s.proto]||(s.proto||"").toUpperCase());
-    _liveProto=s.proto;
+    setText("w-proto",PROTO_LABELS[s.proto]||(s.proto||"").toUpperCase());
+    if(s.proto) _liveProto=s.proto;
     var conninfo=document.getElementById("conninfo-card");
     if(conninfo) conninfo.style.display=(wanProto===_liveProto)?"":"none";
+    // "(Current)" marks the live uplink, which is the station once joined.
+    markProtoCurrent(_liveProto||wanProto);
     setInfo("w-ip",  s.ip);
     setInfo("w-gw",  s.gateway);
     setInfo("w-rx",  fmtB(s.rx));
     setInfo("w-tx",  fmtB(s.tx));
     // Active DNS: show configured override when peerdns=0, else live resolv dns
     if(s.peerdns===false && s.cfg_dns && s.cfg_dns.length>0) {
-      setInfo("w-dns", s.cfg_dns.join(",  "));
+      _setDnsInfo("w-dns", s.cfg_dns);
     } else {
-      setInfo("w-dns", s.dns);
+      _setDnsInfo("w-dns", s.dns);
     }
     setInfo("w-uptime", s.uptime);
 
-    // -- IPv6 section ---------------------------------------------------
+    // IPv6
     var ipv6Section = document.getElementById("conninfo-ipv6");
     if (ipv6Section) {
       if (s.ipv6_enabled) {
@@ -436,7 +620,7 @@ function _refreshWan() {
         if (!v6Pending) {
           setInfo("w6-ip",  hasV6Ip ? s.ipv6_ip  : "-");
           setInfo("w6-gw",  s.ipv6_gw);
-          setInfo("w6-dns", s.ipv6_dns);
+          _setDnsInfo("w6-dns", s.ipv6_dns);
         }
       } else {
         ipv6Section.style.display = "none";
@@ -444,14 +628,13 @@ function _refreshWan() {
     }
 
     var curMac=document.getElementById("cur-mac");
-    // Keep placeholder updated with latest live-negotiated MTU
     var _mtuField = document.getElementById("wan-mtu");
     if (_mtuField && s.mtu && s.mtu!=="-" && !_mtuField.value) {
       _mtuField.placeholder = s.mtu+" (negotiated)";
     }
     if(curMac&&s.mac&&s.mac!=="-") curMac.textContent=s.mac;
 
-    // -- Connection error banner -------------------------------------------
+    // Connection error banner
     _updateWanErrBanner(s);
   });
 }
@@ -535,7 +718,6 @@ function fmtB(b) {
   return b+" B";
 }
 
-// -- Navigation ---------------------------------------------------------------
 // Wireless dropdown behaviour lives in the shared nav partial (easy_setup/_nav).
 
 function showPage(id, tab) {
@@ -546,33 +728,456 @@ function showPage(id, tab) {
   if (id === "wan") pollWan(false);
 }
 
+// The cable's MTU, MAC and IPv6 settings do nothing while a Wi-Fi client is the uplink.
+function _updateAdvancedForProto(p) {
+  // A joined station also kills the selected protocol, whatever tab is open.
+  var cable = p !== "wisp" && !_wispUplink;
+  ["adv-wan-fields", "adv-wan-hr"].forEach(function(id) {
+    var el = document.getElementById(id);
+    if (el) el.style.display = cable ? "" : "none";
+  });
+  var v6 = document.getElementById("ipv6-wan-card");
+  if (v6) v6.style.display = cable ? "" : "none";
+  var note = document.getElementById("ipv6-note");
+  if (note) note.style.display = cable ? "" : "none";
+}
+
 function switchProto(p) {
   document.querySelectorAll(".proto-panel").forEach(function(el){el.classList.remove("active");});
   var panel=document.getElementById("pp-"+p); if(panel) panel.classList.add("active");
   var sel=document.getElementById("proto-select"); if(sel&&sel.value!==p){sel.value=p;if(sel._cselSync)sel._cselSync();}
-  var titleMap={dhcp:"DHCP Settings",static:"Static IP Settings",pppoe:"PPPoE Settings"};
+  var titleMap={dhcp:"DHCP Settings",static:"Static IP Settings",pppoe:"PPPoE Settings",wisp:"WISP/Wireless Settings"};
   var title=document.getElementById("proto-settings-title");
   if(title) title.textContent=titleMap[p]||"Protocol Settings";
   wanProto=p;
   protoSnapshotNow();  // baseline for new protocol so undo doesn't false-fire
-  // Restore UCI MTU only when returning to the originally saved protocol
-  // Clear it when switching to a different protocol (each negotiates its own MTU)
+  // Restore the UCI MTU only for the saved protocol; each proto negotiates its own.
   var mtuEl = document.getElementById("wan-mtu");
   if (mtuEl) {
     mtuEl.value = (p === _liveProto && window._wanUciMtu) ? window._wanUciMtu : "";
     mtuEl.placeholder = "Auto negotiated";
     _updateMtuHint();
   }
-  // MAC stays (user-configured, not protocol-dependent)
-  // Protocol changed -- unlock save button so user can apply the new protocol
+  // WISP saves per radio from its own controls, so the shared Save & Apply has
+  // nothing to send and must not claim otherwise.
+  var saveBtn = document.getElementById("wan-save-btn");
+  if (saveBtn) saveBtn.style.display = (p === "wisp") ? "none" : "";
+  if (p === "wisp") loadWispConfig(); else _wispStopAgeTicker();
+  _updateAdvancedForProto(p);
   wanMarkDirty();
   var conninfo=document.getElementById("conninfo-card");
   if(conninfo) conninfo.style.display=(_liveProto&&p===_liveProto)?"":"none";
 }
 
+// ---- WISP/Wireless -------------------------------------------------
+// One card per radio: each radio can join its own network, and joining drags
+// that radio's own AP onto the same channel because a phy has one channel.
+var _wispCfg = null;
+var _wispScan = {};   // radio_sec -> {at, aps, htmodes}
+var _wispBusy = {};
+
+function _wispBandName(band) {
+  return band === "6g" ? "6 GHz" : band === "5g" ? "5 GHz" : band === "5gb" ? "5 GHz" : "2.4 GHz";
+}
+
+function _wispSignalBars(signal) {
+  // -50 dBm and better is full, -90 and worse is one bar: the same scale LuCI uses.
+  var pct = Math.max(0, Math.min(100, Math.round((signal + 95) * (100 / 45))));
+  var level = pct >= 75 ? 4 : pct >= 50 ? 3 : pct >= 25 ? 2 : 1;
+  var html = '<span class="wisp-bars lvl' + level + '" title="' + signal + ' dBm">';
+  for (var i = 1; i <= 4; i++) html += '<i' + (i <= level ? ' class="on"' : '') + '></i>';
+  return html + '</span><span class="wisp-dbm">' + signal + ' dBm</span>';
+}
+
+function _wispEl(tag, cls, text) {
+  var el = document.createElement(tag);
+  if (cls) el.className = cls;
+  if (text != null) el.textContent = text;
+  return el;
+}
+
+function _wispEsc(s) {
+  return String(s == null ? "" : s).replace(/[&<>"']/g, function(c) {
+    return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c];
+  });
+}
+
+function _wispButtons(card, buttons) {
+  var row = card.querySelector(".wisp-actions");
+  if (!row) return;
+  row.innerHTML = "";
+  buttons.forEach(function(b) {
+    var btn = _wispEl("button", "nc-btn " + (b.cls || "btn-wan"), b.label);
+    btn.type = "button";
+    if (b.title) btn.title = b.title;
+    btn.onclick = b.onclick;
+    row.appendChild(btn);
+  });
+}
+
+function _wispRenderJoinForm(card, rec, ap) {
+  var body = card.querySelector(".wisp-body");
+  var secure = ap && ap.security !== "open";
+  var html = "";
+  // The chosen network must be named here: the password field alone does not
+  // tell the user which row they tapped.
+  html += '<div class="wisp-target"><span class="wisp-target-label">Connecting to</span>' +
+    '<span class="wisp-target-ssid">' + _wispEsc(ap && ap.ssid ? ap.ssid : (ap && ap.hidden ? "Hidden network" : "")) + '</span></div>';
+  html += '<div class="wisp-field"><label>Password</label>' +
+    '<input type="password" class="wisp-key" autocomplete="new-password" placeholder="' +
+    (secure ? "Network password" : "Not required for an open network") + '"' + (secure ? "" : " disabled") + '></div>';
+  if (ap && ap.hidden) {
+    html += '<div class="wisp-field"><label>Network name</label>' +
+      '<input type="text" class="wisp-ssid" placeholder="Type the hidden network name"></div>';
+  }
+  html += '<div class="wisp-field"><label>Keep the radio on</label>' +
+    '<span class="wisp-radio-note">' + _wispBandName(rec.band) + ' radio: channel ' +
+    (rec.ap_channel || "auto") + ' &#8594; ' + (ap ? ap.channel : "?") +
+    (ap ? ' <span class="wisp-dfs">' + (ap.width || 20) + ' MHz</span>' : "") + '</span></div>';
+  html += '<div class="wisp-change" id="wisp-change-' + rec.radio_sec + '"></div>';
+  body.innerHTML = html;
+  var keyEl = body.querySelector(".wisp-key");
+  if (keyEl) keyEl.oninput = function() { this.classList.remove("field-error"); };
+  _wispButtons(card, [
+    { label: "Cancel", cls: "btn-cancel", onclick: function() { _wispRender(card, rec); } },
+    { label: "Connect", onclick: function() { _wispSave(rec, ap, card); } }
+  ]);
+}
+
+function _wispRender(card, rec) {
+  var body = card.querySelector(".wisp-body");
+  body.innerHTML = "";
+  if (rec.enabled) {
+    var head = _wispEl("div", "wisp-current");
+    var name = _wispEl("div", "wisp-current-ssid", rec.ssid || "(hidden network)");
+    var meta = _wispEl("div", "wisp-current-meta",
+      rec.connected ? "Connected" : (rec.state === "failed" ? _wispFailText(rec) : (rec.enabled ? "Connecting…" : "Disabled")));
+    if (!rec.connected) meta.classList.add("off");
+    head.appendChild(name); head.appendChild(meta);
+    body.appendChild(head);
+    var facts = _wispEl("div", "wisp-facts");
+    var pairs = [
+      ["Channel", rec.live_channel || rec.ap_channel || "–"],
+      ["Address", rec.ipaddr || "–"],
+      ["Gateway", rec.gateway || "–"],
+      ["Security", _wispSecurityName(rec.security)]
+    ];
+    if (rec.signal != null) pairs.unshift(["Signal", rec.signal + " dBm"]);
+    pairs.forEach(function(p) {
+      var cell = _wispEl("div", "wisp-fact");
+      cell.appendChild(_wispEl("span", "wisp-fact-k", p[0]));
+      cell.appendChild(_wispEl("span", "wisp-fact-v", String(p[1])));
+      facts.appendChild(cell);
+    });
+    body.appendChild(facts);
+    _wispButtons(card, [
+      { label: "Change network", onclick: function() { _wispRenderPicker(card, rec); } },
+      { label: "Disconnect", cls: "btn-cancel", onclick: function() { _wispDelete(rec, card); } }
+    ]);
+  } else {
+    // Straight into the scan list, but never scan on its own: a scan spends
+    // seconds of radio time, so it stays an explicit request.
+    _wispRenderPicker(card, rec);
+  }
+}
+
+function _wispFailText(rec) {
+  return rec.reason === "wrong_password" ? "Incorrect password" : "Could not join";
+}
+
+function _wispSecurityName(security) {
+  return {open:"Open", wpa2:"WPA2", wpa3:"WPA3", mixed:"WPA2/WPA3", wpa:"WPA", unknown:"Unknown"}[security] || "Unknown";
+}
+
+function _wispRenderPicker(card, rec) {
+  var body = card.querySelector(".wisp-body");
+  body.innerHTML = "";
+  var scan = _wispScan[rec.radio_sec];
+  var bar = _wispEl("div", "wisp-scanbar");
+  var scanBtn = _wispEl("button", "nc-btn btn-wan", _wispBusy[rec.radio_sec] ? "Scanning…" : "Scan");
+  scanBtn.type = "button";
+  scanBtn.disabled = !!_wispBusy[rec.radio_sec];
+  scanBtn.onclick = function() { _wispScanRadio(rec, card); };
+  bar.appendChild(scanBtn);
+  if (scan && scan.at) {
+    var age = _wispEl("span", "wisp-scan-age");
+    age.setAttribute("data-at", String(scan.at));
+    age.setAttribute("data-count", String(scan.aps.length));
+    _wispAgeLabel(age);
+    bar.appendChild(age);
+    _wispStartAgeTicker();
+  } else {
+    _wispStopAgeTicker();
+  }
+  body.appendChild(bar);
+
+  var list = _wispEl("div", "wisp-list");
+  if (!scan) {
+    list.appendChild(_wispEl("p", "wisp-empty",
+      (_wispBusy[rec.radio_sec] ? "Scanning" : "Press Scan to look for networks") +
+      " on the " + _wispBandName(rec.band) + " radio."));
+  } else if (!scan.aps.length) {
+    // An empty list is ambiguous: nothing in range, or the radio was busy. Say
+    // both rather than reporting a bare "no networks".
+    list.appendChild(_wispEl("p", "wisp-empty",
+      "Nothing found on the " + _wispBandName(rec.band) + " radio. Move closer, make sure the radio is on, then scan again."));
+  } else {
+    scan.aps.forEach(function(ap) {
+      var row = _wispEl("button", "wisp-ap" +
+        (ap.hidden ? " wisp-ap-hidden" : "") +
+        (ap.enterprise || ap.security === "wpa" || ap.security === "unknown" ? " wisp-ap-blocked" : ""));
+      row.type = "button";
+      var sig = _wispEl("span", "wisp-ap-sig");
+      sig.innerHTML = _wispSignalBars(ap.signal);
+      row.appendChild(sig);
+      var names = _wispEl("span", "wisp-ap-name");
+      var ssidEl = _wispEl("span", "wisp-ap-ssid" + (ap.hidden ? " wisp-ssid-hidden" : ""),
+        ap.hidden ? "Hidden network" : ap.ssid);
+      if (ap.hidden) ssidEl.title = "This network does not broadcast its name; choose it and type the name yourself";
+      names.appendChild(ssidEl);
+      names.appendChild(_wispEl("span", "wisp-ap-sub",
+        (ap.wpa3_only ? "" : "") + (ap.security_label || "") + " · " + ap.bssid));
+      row.appendChild(names);
+      var ch = _wispEl("span", "wisp-ap-ch",
+        "Ch " + ap.channel + (ap.width ? " · " + ap.width + " MHz" : ""));
+      row.appendChild(ch);
+      if (ap.enterprise || ap.security === "wpa" || ap.security === "unknown") {
+        row.disabled = true;
+        row.title = "Easy Setup cannot join this network (" + (ap.security_label || "unsupported") + ")";
+      } else {
+        row.onclick = function() { _wispRenderJoinForm(card, rec, ap); };
+      }
+      list.appendChild(row);
+    });
+  }
+  body.appendChild(list);
+  // A joined radio can go back to its status; a free one has no "back" to go to.
+  _wispButtons(card, rec.enabled
+    ? [{ label: "Cancel", cls: "btn-cancel", onclick: function() { _wispRender(card, rec); } }]
+    : []);
+}
+
+function _wispAge(at) {
+  var secs = Math.max(0, Math.round(Date.now() / 1000 - at));
+  if (secs < 5) return "just now";
+  if (secs < 60) return secs + "s ago";
+  if (secs < 3600) return Math.round(secs / 60) + " min ago";
+  return Math.round(secs / 3600) + "h ago";
+}
+
+// The stamp is only useful if it moves; re-render it in place once a second so
+// a five-minute-old list never claims it was scanned 0s ago.
+var _wispAgeTimer = null;
+function _wispAgeLabel(el) {
+  var at = parseInt(el.getAttribute("data-at"), 10);
+  if (!at) return;
+  var count = el.getAttribute("data-count");
+  el.textContent = "Scanned " + _wispAge(at) + (count ? " \u00b7 " + count + " networks" : "");
+}
+function _wispStartAgeTicker() {
+  if (_wispAgeTimer) return;
+  _wispAgeTimer = setInterval(function() {
+    var nodes = document.querySelectorAll(".wisp-scan-age[data-at]");
+    if (!nodes.length) { clearInterval(_wispAgeTimer); _wispAgeTimer = null; return; }
+    for (var i = 0; i < nodes.length; i++) _wispAgeLabel(nodes[i]);
+  }, 1000);
+}
+function _wispStopAgeTicker() {
+  if (_wispAgeTimer) { clearInterval(_wispAgeTimer); _wispAgeTimer = null; }
+}
+
+function _wispScanRadio(rec, card) {
+  if (_wispBusy[rec.radio_sec]) return;
+  _wispBusy[rec.radio_sec] = true;
+  _wispRenderPicker(card, rec);
+  ubusCall("scan_aps", { radio: rec.radio_sec }).then(function(r) {
+    _wispBusy[rec.radio_sec] = false;
+    if (!r || r.success === false) {
+      toast("err", (r && (r.error || r.message)) || "The scan failed.");
+      _wispRenderPicker(card, rec);
+      return;
+    }
+    _wispScan[rec.radio_sec] = { at: r.scanned_at || Math.floor(Date.now() / 1000), aps: r.aps || [], htmodes: r.htmodes || [] };
+    _wispRenderPicker(card, rec);
+  }).catch(function(e) {
+    _wispBusy[rec.radio_sec] = false;
+    toast("err", (e && e.message) || "The scan failed.");
+    _wispRenderPicker(card, rec);
+  });
+}
+
+function _wispSave(rec, ap, card) {
+  var body = card.querySelector(".wisp-body");
+  var keyEl = body.querySelector(".wisp-key");
+  var ssidEl = body.querySelector(".wisp-ssid");
+  var ssid = ap.hidden ? (ssidEl ? ssidEl.value.trim() : "") : ap.ssid;
+  var key = keyEl ? keyEl.value : "";
+  if (ap.hidden && !ssid) { toast("err", "Type the name of the hidden network."); return; }
+  if (ap.security !== "open" && key.length < 8) {
+    if (keyEl) _setFieldError(keyEl, "Enter the network password (8 characters or more)");
+    return;
+  }
+  var params = {
+    radio_sec: rec.radio_sec, ssid: ssid, bssid: ap.bssid, security: ap.security,
+    key: key, channel: String(ap.channel), width: String(ap.width || 0), rule: "exact"
+  };
+  // Trial first: the cable stays the uplink until the key is proven.
+  var trial = Object.assign({ phase: "trial" }, params);
+  document.getElementById("save-confirm-overlay").classList.remove("show");
+  showSaving("wan", "Connecting to " + (ssid || "the network") + "…", "The router will join it and use it for internet");
+  ubusCall("save_wisp", trial).then(function(r) {
+    if (!r || r.success === false) {
+      hideSaving();
+      toast("err", (r && (r.error || r.message)) || "Could not join that network.");
+      return;
+    }
+    return _wispAwaitJoin(rec).then(function(v) {
+      hideSaving();
+      if (v.state !== "connected") {
+        toast("err", v.state === "failed"
+          ? (v.reason === "wrong_password"
+              ? "Incorrect password for " + (ssid || "that network") + "."
+              : v.reason === "check_failed"
+                ? "Could not read the join result for " + (ssid || "that network") + ". Refresh the page and check the card."
+                : "Could not join " + (ssid || "that network") + ": the network refused the connection or is out of range.")
+          : "Still connecting to " + (ssid || "the network") + ". Check the password if it does not come up.");
+        // Nothing was committed: drop the trial station again.
+        return ubusCall("delete_wisp", { radio_sec: rec.radio_sec }).catch(function() {}).then(function() {
+          loadWispConfig();
+          _startPollBurst();
+        });
+      }
+      // The key is proven: move the radio and take the cable away.
+      return ubusCall("save_wisp", Object.assign({ phase: "commit" }, params)).then(function(c) {
+        if (!c || c.success === false) {
+          toast("err", (c && (c.error || c.message)) || "Could not finish joining that network.");
+          loadWispConfig();
+          return;
+        }
+        _wispJoinDone(rec, c, ssid);
+      });
+    });
+  }).catch(function(e) {
+    hideSaving();
+    toast("err", (e && e.message) || "Could not join that network.");
+  });
+}
+
+function _wispJoinDone(rec, r, ssid) {
+  // The channel move is a consequence of the join, so say it out loud.
+  var lines = [];
+  if (r.channel_change) {
+    lines.push("This radio's own Wi-Fi moved from channel " + r.channel_change.from +
+      " to " + r.channel_change.to + " to match " + (ssid || "the network") + ".");
+    if (r.channel_change.dfs) lines.push("That channel may need to check for radar before it starts.");
+  }
+  if (r.htmode_change) lines.push("Channel width changed from " + r.htmode_change.from + " to " + r.htmode_change.to + ".");
+  if (r.radio_enabled) lines.push("The radio was switched off and has been enabled.");
+  if (r.disabled_wan) lines.push("The cable WAN port is now disabled; this Wi-Fi network is your internet connection.");
+  toast("ok", "Joined " + (ssid || "the network"), lines);
+  _wispScan[rec.radio_sec] = null;
+  loadWispConfig();
+  _startPollBurst();
+}
+
+// Wait for the join verdict so a wrong key is reported, not toasted as success.
+function _wispAwaitJoin(rec) {
+  var started = Date.now();
+  function once() {
+    return ubusCall("verify_wisp", { radio_sec: rec.radio_sec }).then(function(v) {
+      if (!v || v.success === false) return { state: "failed", reason: "check_failed" };
+      if (v.state === "connected" || v.state === "failed" || v.state === "missing") return v;
+      if (Date.now() - started > 20000) return { state: "timeout" };
+      return new Promise(function(resolve) { setTimeout(resolve, 1000); }).then(once);
+    });
+  }
+  return once();
+}
+
+function _wispDelete(rec, card) {
+  showSaving("wan", "Disconnecting…", "Removing the Wi-Fi internet connection");
+  ubusCall("delete_wisp", { radio_sec: rec.radio_sec }).then(function(r) {
+    hideSaving();
+    if (!r || r.success === false) {
+      toast("err", (r && (r.message || r.error)) || "Could not disconnect.");
+      return;
+    }
+    toast("ok", "Wi-Fi client disconnected");
+    loadWispConfig();
+    _startPollBurst();
+  }).catch(function(e) {
+    hideSaving();
+    toast("err", (e && e.message) || "Could not disconnect.");
+  });
+}
+
+function renderWisp(cfg) {
+  var host = document.getElementById("wisp-radios");
+  if (!host) return;
+  host.innerHTML = "";
+  (cfg.radios || []).forEach(function(rec) {
+    var card = _wispEl("div", "wisp-card");
+    var head = _wispEl("div", "wisp-card-head");
+    var title = _wispEl("div", "wisp-card-title", _wispBandName(rec.band) + " radio");
+    if (rec.connected) title.appendChild(_wispEl("span", "wisp-badge on", "Connected"));
+    else if (rec.enabled) title.appendChild(_wispEl("span", "wisp-badge off", "Not connected"));
+    if (rec.radio_disabled) title.appendChild(_wispEl("span", "wisp-badge off", "Radio off"));
+    head.appendChild(title);
+    card.appendChild(head);
+    card.appendChild(_wispEl("div", "wisp-body"));
+    card.appendChild(_wispEl("div", "wisp-actions"));
+    host.appendChild(card);
+    _wispRender(card, rec);
+  });
+}
+
+function loadWispConfig() {
+  var host = document.getElementById("wisp-radios");
+  if (!host) return Promise.resolve(null);
+  if (!host.children.length) host.innerHTML = '<p class="wisp-empty">Reading radios…</p>';
+  return ubusCall("get_wisp_config", {}).then(function(cfg) {
+    if (!cfg || cfg.success === false) {
+      host.innerHTML = '<p class="wisp-empty">Could not read the current Wi-Fi settings.</p>';
+      return cfg;
+    }
+    _wispCfg = cfg;
+    renderWisp(cfg);
+    return cfg;
+  }).catch(function(e) {
+    host.innerHTML = '<p class="wisp-empty">Could not read the current Wi-Fi settings.</p>';
+    console.error("WISP config failed:", e);
+    return null;
+  });
+}
+
+// "All Servers" is one global dnsmasq setting but each protocol panel shows its
+// own copy, so every copy mirrors the others and the save reads any of them.
+function _allServersTogs() {
+  return Array.prototype.slice.call(document.querySelectorAll(".js-allservers"));
+}
+function _allServersOn() {
+  var togs = _allServersTogs();
+  return togs.length ? !!togs[0].checked : false;
+}
+function toggleAllServers(on) {
+  _allServersTogs().forEach(function(el) { el.checked = !!on; });
+  wanMarkDirty();
+}
+function _setAllServers(on) {
+  _allServersTogs().forEach(function(el) { el.checked = !!on; });
+}
+
+// Peer DNS on collapses the override block; off expands the manual list.
+function _setDnsOverrideVisible(id, usePeer) {
+  var el = document.getElementById(id);
+  if (!el) return;
+  el.classList.toggle("show", !usePeer);
+  el.style.display = "";   // CSS owns layout; keep inline overrides out of the way
+  if (el.setAttribute) el.setAttribute("aria-hidden", usePeer ? "true" : "false");
+}
+
 function togglePeerDnsDisplay(usePeer) {
-  var el = document.getElementById("dns-manual");
-  if (el) el.style.display = usePeer ? "none" : "block";
+  _setDnsOverrideVisible("dns-manual", usePeer);
   if (!usePeer) {
     var pri = document.getElementById("dns-pri-dhcp");
     var sec = document.getElementById("dns-sec-dhcp");
@@ -587,8 +1192,7 @@ function togglePeerDns(usePeer) {
   wanMarkDirty();
 }
 function togglePppoePeerDnsDisplay(usePeer) {
-  var el = document.getElementById("pppoe-dns-manual");
-  if (el) el.style.display = usePeer ? "none" : "block";
+  _setDnsOverrideVisible("pppoe-dns-manual", usePeer);
   if (!usePeer) {
     var pri = document.getElementById("dns-pri-pppoe");
     var sec = document.getElementById("dns-sec-pppoe");
@@ -603,7 +1207,7 @@ function togglePppoePeerDns(usePeer) {
   wanMarkDirty();
 }
 
-// -- Save handlers -------------------------------------------------------------
+// Save handlers
 function showSaving(type, text, sub) {
   var txt=document.getElementById("save-overlay-text");
   var sb =document.getElementById("save-overlay-sub");
@@ -648,7 +1252,6 @@ function cancelLuciReconnect() {
 }
 
 function _validateIp(val) {
-  // Accept standard IPv4 dotted-decimal
   var parts = val.trim().split(".");
   if(parts.length !== 4) return false;
   for(var i=0;i<4;i++){
@@ -684,8 +1287,7 @@ function _setFieldError(el, msg) {
   el.oninput=function(){this.classList.remove("field-error");var m=this.parentNode.querySelector(".field-error-msg");if(m)m.remove();wanMarkDirty();};
 }
 
-// Validate required fields per protocol, showing red errors like DNS does
-// Show WAN port selector + banner only when not configured; hide when configured
+// Validate required fields per protocol.
 function _updateWanPortVisibility(isConfigured) {
   var row   = document.getElementById("wan-port-row");
   var lbl   = document.getElementById("wan-port-label");
@@ -770,6 +1372,20 @@ function toggleExtraOptions(sfx) {
   }
 }
 
+function onPktSteeringChange() {
+  wanMarkDirty();
+  if (wanProto !== "wisp") return;
+  var sel = document.getElementById("pkt-steer-sel");
+  var val = sel ? sel.value : "0";
+  ajax("POST", BASE + "/save_pkt_steering", "packet_steering=" + encodeURIComponent(val), function(r) {
+    if (r && r.success) {
+      toast("ok", "Packet steering saved");
+    } else {
+      toast("err", (r && r.message) || "Failed to save packet steering");
+    }
+  });
+}
+
 function onOffloadChange(changedId) {
   var sw = document.getElementById("offload-sw-tog");
   var hw = document.getElementById("offload-hw-tog");
@@ -787,7 +1403,6 @@ function onOffloadChange(changedId) {
 function saveOffload() {
   var sw = !!(document.getElementById("offload-sw-tog")||{}).checked;
   var hw = !!(document.getElementById("offload-hw-tog")||{}).checked;
-  // Read previous badge state to detect what changed
   var oldSw = document.getElementById("offload-sw-badge") && document.getElementById("offload-sw-badge").style.display !== "none";
   var oldHw = document.getElementById("offload-hw-badge") && document.getElementById("offload-hw-badge").style.display !== "none";
   ajax("POST", BASE+"/save_offload",
@@ -841,7 +1456,7 @@ function _updateIpv6MismatchWarn() {
   var lan = !!(document.getElementById("ipv6-lan-tog")||{}).checked;
   var warn = document.getElementById("ipv6-mismatch-warn");
   if(!warn) return;
-  warn.style.display = (wan && !lan) ? "block" : "none";
+  warn.style.display = (wan && !lan && wanProto !== "wisp") ? "block" : "none";
 }
 
 function configureWanPort() {
@@ -852,7 +1467,6 @@ function configureWanPort() {
     return;
   }
   showSaving("wan", "Configuring WAN port...", "Setting up " + port + " as WAN interface");
-  // Send full current field state so Lua doesn't wipe anything unintentionally
   var d = "proto=" + encodeURIComponent(wanProto || "dhcp");
   d += "&device=" + encodeURIComponent(port);
   d += "&mtu="    + encodeURIComponent((document.getElementById("wan-mtu")||{}).value||"");
@@ -861,6 +1475,7 @@ function configureWanPort() {
     ? !!(document.getElementById("pppoe-peer-dns-tog")||{}).checked
     : !!(document.getElementById("peer-dns-tog")||{}).checked;
   d += "&peerdns=" + (_peerdns ? "1" : "0");
+  d += "&allservers=" + (_allServersOn() ? "1" : "0");
   d += "&packet_steering=" + encodeURIComponent((document.getElementById("pkt-steer-sel")||{}).value||"0");
   ajax("POST", BASE + "/save_wan", d, function(r) {
     hideSaving();
@@ -904,10 +1519,8 @@ function _validateWanDns() {
   return valid;
 }
 
-// _doSaveWan: executes the actual save after user confirms
-// Accelerated polling burst after a save/reconnect: wan6 (dhcpv6) and the
-// WAN interface take a few seconds to come up. Poll every 1.5s for ~12s so
-// IPv6 details populate quickly instead of waiting on the 6s interval.
+// wan6 takes a few seconds to come up after a save, so poll fast for ~12s
+// instead of waiting on the 6s interval.
 function _startPollBurst() {
   _wanPoll.burst(8, 1500);
   _connectivityPoll.refresh();
@@ -959,11 +1572,9 @@ function _showSaveConfirm(d) {
     _lanIpv6 !== (s.lanIpv6 !== false)
   );
 
-  // Build change summary
   var changes = _buildWanChanges(s||{});
   if (changes.length === 0) { toast("ok", "No changes to save"); return; }
 
-  // Populate and show confirmation popup
   _pendingSavePayload = d;
   var list = document.getElementById("save-confirm-changes");
   var warn = document.getElementById("save-confirm-warn");
@@ -1008,6 +1619,7 @@ function saveWan() {
   d += "&wan_ipv6=" + (_wanIpv6 ? "1" : "0");
   d += "&lan_ipv6=" + (_lanIpv6 ? "1" : "0");
   d += "&peerdns="       + (_usePeer   ? "1" : "0");
+  d += "&allservers="    + (_allServersOn() ? "1" : "0");
   if (wanProto === "static") {
     d += "&ipaddr="  + encodeURIComponent(document.getElementById("s-ip").value);
     d += "&netmask=" + encodeURIComponent(document.getElementById("s-mask").value);
@@ -1037,7 +1649,6 @@ function _doReconnectWan() {
   });
 }
 
-// -- AJAX + Toast --------------------------------------------------------------
 
 function ajax(method, url, body, cb) {
   return EasySetup.ajax(method, url, body, cb);
@@ -1058,7 +1669,6 @@ function toast(type, msg, lines) {
     ? '<circle cx="12" cy="12" r="10"/><polyline points="9 12 11 14 15 10"/>'
     : '<circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/>';
   svg.style.stroke = type === "ok" ? "#43e895" : "#e05a52";
-  // Build change lines list
   listEl.innerHTML = "";
   if(lines && lines.length) {
     lines.forEach(function(line) {
@@ -1081,13 +1691,12 @@ function dismissBanner() {
   if(_bannerTimer) { clearTimeout(_bannerTimer); _bannerTimer = null; }
 }
 
-// -- Change detection helpers -------------------------------------------------
+// Change detection
 
 function _buildWanChanges(snap) {
   var lines = [];
   var proto = wanProto;
-  var protoLabels = {dhcp:"DHCP", static:"Static IP", pppoe:"PPPoE"};
-  if(snap.proto !== proto) lines.push("Protocol changed to " + (protoLabels[proto] || proto.toUpperCase()));
+  if(snap.proto !== proto) lines.push("Protocol changed to " + (PROTO_LABELS[proto] || proto.toUpperCase()));
   var newMtu = (document.getElementById("wan-mtu")||{}).value || "";
   if(snap.mtu !== newMtu) {
     var mtuLabel = function(v){ return v ? v+" bytes" : "Auto"; };
@@ -1128,6 +1737,9 @@ function _buildWanChanges(snap) {
   var newDnsFiltered = newDns.filter(function(v){ return v !== ""; });
   newDnsFiltered.forEach(function(ip) { if(oldDns.indexOf(ip)===-1) lines.push("DNS server added: " + ip); });
   oldDns.forEach(function(ip) { if(ip && newDnsFiltered.indexOf(ip)===-1) lines.push("DNS server removed: " + ip); });
+  // Global resolver behaviour
+  if(!!snap.allservers !== _allServersOn())
+    lines.push("All DNS servers: " + (_allServersOn() ? "query every upstream" : "first answer only"));
   // Packet steering
   var psLabels = {"0":"Disabled","1":"Enabled","2":"Enabled (all CPUs)"};
   var newPs = (document.getElementById("pkt-steer-sel")||{}).value||"0";
@@ -1149,7 +1761,7 @@ function _buildOffloadChanges(oldSw, oldHw, newSw, newHw) {
 }
 
 
-// -- Theme ---------------------------------------------------------------------
+// Theme
 (function initTheme() {
   var wrap=document.querySelector(".nc-wrap");
   function apply(isLight){if(wrap) wrap.classList.toggle("theme-light",isLight);}
@@ -1158,7 +1770,7 @@ function _buildOffloadChanges(oldSw, oldHw, newSw, newHw) {
   if(mq&&mq.addEventListener) mq.addEventListener("change",function(e){apply(!e.matches);});
 })();
 
-// -- Custom select engine ------------------------------------------------------
+// Custom select engine
 // Lists are appended to <body> as position:fixed so they always float above
 // every card, nav-bar, and overflow context -- no clipping, no z-index fights.
 var _openCsel = null;
@@ -1194,8 +1806,7 @@ function _cselPosition(trigger, list) {
   var rect = trigger.getBoundingClientRect();
   var vw = window.innerWidth, vh = window.innerHeight;
 
-  // Measure the actual LuCI navbar height at runtime -- it's the first fixed/sticky
-  // element above our page, or fall back to 52px.
+  // Real navbar height, so the list never opens above it; 52px if not found.
   var navbarEl = document.querySelector(".luci-navbar, #navbar, nav.navbar, header.navbar, .cbi-map > .cbi-section:first-child");
   var NAVBAR_BOTTOM = navbarEl ? navbarEl.getBoundingClientRect().bottom : 52;
   // Never open above this line
@@ -1299,7 +1910,6 @@ function upgradeSelects(root) {
     trigger.innerHTML='<span class="csel-val"></span>'+CHEVRON;
     wrap.appendChild(trigger);
 
-    // List lives on <body> with position:fixed -- escapes all stacking contexts
     var listId="csel-"+Math.random().toString(36).slice(2,9);
     var list=document.createElement("div");
     list.className="csel-list";
@@ -1389,7 +1999,6 @@ function upgradeSelects(root) {
 }
 
 
-// Upgrade static selects (WAN page) -- must run before loadConfig/applyConfig
 // Show override hint when user types a value in the MTU field
 function _updateMtuHint() {
   var el = document.getElementById("wan-mtu");
@@ -1411,13 +2020,7 @@ function _updateMtuHint() {
 
 upgradeSelects(document.getElementById("page-wan"));
 
-// Bind packet steering change to wanMarkDirty -- saved via Save & Apply
-(function() {
-  var psSel = document.getElementById("pkt-steer-sel");
-  if(psSel) psSel.addEventListener("change", wanMarkDirty);
-})();
 
-// Load available WAN devices
 function loadWanDevices() {
   var sel = document.getElementById("device-select");
   if(!sel) {
@@ -1469,7 +2072,6 @@ function loadWanDevices() {
     });
 }
 
-// Call after a small delay to ensure DOM is ready
 setTimeout(loadWanDevices, 100);
 
 loadConfig();
