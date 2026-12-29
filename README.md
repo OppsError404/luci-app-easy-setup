@@ -59,9 +59,16 @@ Then open **Network → Easy Setup** in LuCI.
 
 ### Uninstall
 
+#### OpenWrt 25.12 or newer (`.apk`)
+
 ```sh
-apk del luci-app-easy-setup        # OpenWrt 25.12+
-opkg remove luci-app-easy-setup    # OpenWrt 24.10
+apk del luci-app-easy-setup
+```
+
+#### OpenWrt 24.10.5 or older (`.ipk`)
+
+```sh
+opkg remove luci-app-easy-setup
 ```
 
 ---
@@ -193,9 +200,17 @@ Runtime state (compressed assets, connectivity cache, private operation snapshot
 
 ## Screenshots
 
-| Internet | Wireless options |
-|---|---|
-| ![WAN settings](wan-settings.png) | ![Wireless options](wireless-options.png) |
+<p align="center">
+  <img src="screenshots/internet-settings.png" alt="Internet (WAN) settings" width="720">
+  <br>
+  <em>Internet — WAN status, DNS, MTU and offload controls</em>
+</p>
+
+<p align="center">
+  <img src="screenshots/wireless-options.png" alt="Wireless options" width="720">
+  <br>
+  <em>Wireless — Radio Settings, Access Points, Smart APs and Guest APs</em>
+</p>
 
 ---
 
