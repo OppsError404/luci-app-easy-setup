@@ -1,207 +1,217 @@
 # LuCI Easy Setup
 
-WAN, wireless, access point, guest network, and Smart AP management in a single streamlined interface for OpenWrt LuCI. No external services or build tools required.
+A single LuCI page for WAN, Wi-Fi and guest-network setup on OpenWrt.
 
-**Official upstream repository for the OpenWrt luci-app-easy-setup package.**
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE) ![OpenWrt](https://img.shields.io/badge/OpenWrt-25.12%20%7C%2024.10-00b5e2) ![Architecture](https://img.shields.io/badge/arch-all-lightgrey)
+
+**Official upstream repository for the `luci-app-easy-setup` package.**
 
 ---
 
-## Installation
+## Overview
 
-After installation, navigate to **Network → Easy Setup** in the LuCI web interface.
+Easy Setup brings internet, Wi-Fi and guest-network settings together on one page, so common router changes take a few clicks instead of hunting through several menus.
 
-### For OpenWrt v25.12 or newer (.apk)
+---
 
-```
+## Requirements
+
+| Package | Needed for |
+|---|---|
+| `luci-base` | LuCI framework; native ucode, UCI/ubus/fs bindings |
+| `rpcd-mod-iwinfo` | Hardware channels, modes, TX power, signal, scan |
+| `ip-bridge` | VLAN-aware WAN port detection |
+| `wpad` (full) | *Optional* — WPA3-SAE, 802.11k/v roaming, WNM sleep mode |
+
+`rpcd-mod-iwinfo` and `ip-bridge` are declared explicitly rather than relying on a transitive install: the generic fallbacks do not provide equivalent hardware or regulatory data.
+
+---
+
+## Install
+
+> **Downloading from GitHub:** GitHub [dropped an older HTTPS security method][1], and OpenWrt's built-in `wget` can time out on release links. The commands below use `curl`.
+
+[1]: https://github.blog/changelog/2026-09-15-sha-1-in-https-on-github-sunset
+
+### OpenWrt 25.12 or newer (`.apk`)
+
+```sh
 apk update && \
-wget --no-check-certificate -O /tmp/luci-app-easy-setup.apk "https://github.com/OppsError404/luci-app-easy-setup/releases/download/v2.0.1-r2/luci-app-easy-setup-2.0.1-r2.apk" && \
+apk add curl && \
+curl -fL -o /tmp/luci-app-easy-setup.apk \
+  "https://github.com/OppsError404/luci-app-easy-setup/releases/download/v2.0.1-r3/luci-app-easy-setup-2.0.1-r3.apk" && \
 apk add --allow-untrusted /tmp/luci-app-easy-setup.apk && \
 rm -f /tmp/luci-app-easy-setup.apk
 ```
 
-### For OpenWrt v24.10.5 or older (.ipk)
+### OpenWrt 24.10.5 or older (`.ipk`)
 
-```
+```sh
 opkg update && \
-wget --no-check-certificate -O /tmp/luci-app-easy-setup.ipk "https://github.com/OppsError404/luci-app-easy-setup/releases/download/v2.0.1-r2/luci-app-easy-setup_2.0.1-r2.ipk" && \
+opkg install curl && \
+curl -fL -o /tmp/luci-app-easy-setup.ipk \
+  "https://github.com/OppsError404/luci-app-easy-setup/releases/download/v2.0.1-r3/luci-app-easy-setup_2.0.1-r3.ipk" && \
 opkg install /tmp/luci-app-easy-setup.ipk && \
 rm -f /tmp/luci-app-easy-setup.ipk
 ```
 
-## Uninstallation
+Then open **Network → Easy Setup** in LuCI.
 
-### For OpenWrt v25.12 or newer (.apk)
+### Uninstall
 
-```
-apk del luci-app-easy-setup
-```
-
-### For OpenWrt v24.10.5 or older (.ipk)
-
-```
-opkg remove luci-app-easy-setup
+```sh
+apk del luci-app-easy-setup        # OpenWrt 25.12+
+opkg remove luci-app-easy-setup    # OpenWrt 24.10
 ```
 
 ---
 
 ## Features
 
-`luci-app-easy-setup` consolidates five router configuration panels into a tab-driven LuCI interface — WAN, Radio, Access Points, Guest Network, and Smart AP. Native rpcd ucode registration delegates requests to isolated ucode workers; ucode-rendered templates keep the existing custom interface. Workers use OpenWrt's UCI, ubus and filesystem bindings without a separate Lua runtime.
+### Internet (WAN)
 
-### WAN Configuration
+- **Protocol switching** — DHCP, PPPoE, Static IP or WISP/Wireless without losing the existing interface config
+- **PPPoE auth failure diagnosis** — reports authentication errors in plain language
+- **IPv6** — WAN IPv6 toggle for SLAAC or DHCPv6 upstream, plus LAN IPv6 with DHCPv6 server and router advertisements
+- **DNS** — custom servers with validation, plus **Query All DNS Servers** (ask every resolver, use the first reply)
+- **MAC override** — set a custom WAN MAC address
+- **MTU** — override the negotiated MTU, or leave it blank to keep the automatic value
+- **Flow Offloading** — software and hardware offload, mutually exclusive
+- **Packet Steering** — Disabled, Enabled, or Enabled (all CPUs)
+- **WAN port detection** — auto-detects the physical WAN port from switch topology
+- **Reconnect** — one-click WAN reconnect with status feedback
 
--   **Connection type switching** — DHCP, PPPoE, or Static IP without losing existing interface config
--   **PPPoE auth failure diagnosis** — detects authentication errors and displays a clear message
--   **WAN IPv6 auto-config** — enables/disables DHCPv6 client on the WAN interface
--   **LAN IPv6 toggle** — enables/disables DHCPv6 server + router advertisements on LAN
--   **DNS management** — add/remove custom DNS servers with automatic validation
--   **MAC address override** — set custom WAN MAC address
--   **MTU configuration** — per-protocol MTU with safe defaults
--   **Flow Offloading** — software (SW) and hardware (HW) offload with mutual exclusion
--   **Packet Steering** — 0 (auto), 1 (enabled), or 2 (forced) RPS steering
--   **WAN port detection** — auto-detects the physical WAN port from switch topology
--   **Reconnect** — one-click WAN reconnect with status feedback
--   **Interface deletion** — safely remove orphaned interfaces (wan_6, wan_6 on no-IPv6 WAN)
+### WISP / Wireless Uplink
 
-### Radio Settings
+- **Wi-Fi as the internet connection** — join an existing wireless network and use it instead of the Ethernet WAN port
+- **Per-radio scan** — lists nearby access points with signal, security, channel and width
+- **Hidden networks** — join a non-broadcasting network by typing its name
+- **Trial before commit** — the password is proven with a trial association before the cable uplink is switched off, so a wrong password leaves the setup untouched
+- **Supported security** — Open, WPA2-PSK, WPA3-SAE, WPA2/WPA3 mixed (enterprise and WPA1-only networks are skipped)
+- **Client card per radio** — join state, SSID, channel, address, gateway and signal
+- **Change network / Disconnect** — pick another access point, or return to the cable
+- **Channel and width locking** — the client radio follows the AP's channel; width options are capped at what the AP can negotiate
+- **Radio state restored** — joining re-enables a switched-off radio and removes it again on disconnect
 
--   **Per-band panels** — independent configuration for 2.4 GHz, 5 GHz, and 6 GHz radios
--   **Channel selection** — populates available channels from hardware capability (iwinfo)
--   **Channel width** — 20/40/80/160 MHz with hardware support detection
--   **TX power** — slider control from 0 to max hardware capability (dBm)
--   **Country code** — searchable dropdown with ISO country list
--   **Wi-Fi mode** — 802.11 b/g/n/ac/ax/be with backward compatibility detection
+### Radio
 
-### Access Points (SSID Management)
+- **Per-band panels** — independent configuration for 2.4 GHz, 5 GHz and 6 GHz
+- **Channel selection** — populated from hardware capability via iwinfo
+- **Channel width** — 20/40/80/160/320 MHz with hardware support detection
+- **TX power** — 100%, 75%, 50%, 25% tiers up to hardware maximum (dBm), or Auto
+- **Country code** — searchable ISO country list
+- **Wi-Fi mode** — 802.11 b/g/n/ac/ax/be with backward compatibility detection
 
--   **Per-band SSID cards** — add, edit, and delete SSIDs independently on each radio
--   **Security modes** — Open, WPA-PSK, WPA2-PSK, WPA3-SAE, WPA2/WPA3 mixed
--   **WPA3 detection** — binary probe for SAE support on the running wpad
--   **Password show/hide** — eye toggle with visual confirmation
--   **Roaming** — 802.11r fast roaming toggle (per SSID)
--   **AP Isolation** — prevent client-to-client communication (per SSID)
--   **WNM** — 802.11v wireless network management (per SSID)
--   **Extra options** — expandable section for roaming/isolation/WNM on each SSID card
+### Access Points
+
+- **Per-band SSID cards** — add, edit and delete SSIDs independently per radio
+- **Security modes** — Open, WPA, WPA2, WPA/WPA2 mixed, and WPA3 when the supplicant supports SAE
+- **WPA3 detection** — probes the running wpad for SAE support before offering WPA3
+- **Password show/hide** — with visual confirmation
+- **Roaming Assist** — 802.11k/v neighbour reports and BSS transition per SSID
+- **Client Isolation** — block client-to-client traffic per SSID
+- **Power Saving** — WNM sleep mode per SSID
 
 ### Guest Network
 
--   **Master enable toggle** — enable/disable the entire guest network
--   **Per-band SSID and key** — independent guest SSID, encryption, and password per radio
--   **AP Isolation** — per-band client isolation within the guest network
--   **VLAN configuration** — per-band VLAN ID override (defaults to automatic)
--   **Auto DHCP pool** — automatically provisions a dedicated DHCP range for guests
--   **DHCP pool fields** — start IP, end IP, DNS, lease time with validation
--   **Auto firewall rules** — creates forwarding rules and isolation zones
--   **Subnet conflict detection** — warns if guest subnet overlaps with existing networks
--   **Fix Dependencies** — one-click repair of broken guest firewall/DHCP/network config
--   **Per-band deletion** — remove individual guest bands without affecting others
+- **Per-band guest SSID** — independent SSID, security and password per radio, each with its own enable toggle
+- **Client Isolation** — per-band client isolation, on by default
+- **Roaming Assist and Power Saving** — per-band 802.11k/v and WNM sleep mode
+- **Auto DHCP pool** — a dedicated guest range is calculated from the gateway IP (150 leases, 1-hour TTL)
+- **Gateway IP** — the router address on the guest network, editable, /24 assumed
+- **Auto firewall rules** — forwarding to WAN plus an isolation zone that blocks LAN access
+- **Subnet conflict detection** — warns when the guest gateway IP collides with an existing subnet
+- **Fix Automatically** — one-click repair of missing guest firewall/DHCP/network components
+- **Per-SSID removal** — remove one guest SSID without touching the others
 
 ### Smart AP
 
--   **Cross-band unified SSID** — create a single SSID that spans 2.4 GHz, 5 GHz, and 6 GHz
--   **WPA3 detection with warning** — alerts if the running wpad lacks SAE support
--   **Per-band SSID/key/encryption** — independent settings per band within the unified setup
--   **Roaming/isolation/WNM** — per-band toggles for 802.11r, client isolation, 802.11v
--   **Candidate detection** — scans all radios and shows only available bands
--   **Config mismatch indicator** — highlights when band configs differ from recommended defaults
--   **Dirty-tracking** — batch-save only modified bands
--   **Per-AP deletion** — remove individual Smart AP entries
+- **Cross-band unified SSID** — one SSID across 2.4/5/6 GHz
+- **WPA3 detection with warning** — flags a minimal wpad without SAE support
+- **Per-band SSID/key/encryption** — independent settings inside the unified setup
+- **Per-band toggles** — Roaming Assist, Client Isolation and Power Saving
+- **Candidate detection** — shows only bands that are actually available
+- **Config mismatch indicator** — highlights when bands differ from each other and offers Configure & Merge
+- **Dirty-tracking** — saves only the bands you changed
+- **Per-AP deletion** — remove individual Smart AP entries
 
 ---
 
 ## Usage
 
-### Web Interface
+### Web interface
 
-Navigate to **Network → Easy Setup** in the LuCI menu. The interface is organized into five tabs:
-
--   **WAN** — Internet connection settings
--   **Radio** — Wireless radio configuration
--   **Access Points** — SSID management per band
--   **Guest** — Guest network provisioning
--   **Smart AP** — Cross-band unified SSIDs
-
-### Service Commands
+**Network → Easy Setup**, then use the tab bar:
 
 ```
-/etc/init.d/easy_setup start        # Decompress gzip assets to /tmp
-/etc/init.d/easy_setup stop         # Remove asset symlinks
-/etc/init.d/easy_setup restart      # Restart service
-/etc/init.d/easy_setup enable       # Enable at boot
-/etc/init.d/easy_setup disable      # Disable at boot
+Internet │ Wireless ▾ (Radio Settings · Access Points · Smart APs · Guest APs)
+```
+
+Each tab is a separate page, so it can be bookmarked or opened directly.
+
+### Service commands
+
+```sh
+/etc/init.d/easy_setup start      # unpack gzipped assets to /tmp
+/etc/init.d/easy_setup stop       # remove asset symlinks
+/etc/init.d/easy_setup restart
+/etc/init.d/easy_setup enable     # at boot
+/etc/init.d/easy_setup disable
+```
+
+### URLs
+
+```
+/cgi-bin/luci/admin/network/easy_setup          # Internet
+/cgi-bin/luci/admin/network/easy_setup/radio    # Radio
+/cgi-bin/luci/admin/network/easy_setup/aps      # Access Points
+/cgi-bin/luci/admin/network/easy_setup/guest    # Guest
+/cgi-bin/luci/admin/network/easy_setup/smart_ap # Smart AP
 ```
 
 ---
 
 ## Configuration
 
-No UCI configuration file is required. The app reads and writes to the standard OpenWrt UCI config files:
+No application config file is needed. Everything is written to standard OpenWrt UCI:
 
-| UCI Config | Purpose |
+| File | What lives there |
 |---|---|
-| `/etc/config/network` | WAN interface, IPv6, DNS, MAC, MTU |
-| `/etc/config/wireless` | Radio channels, SSIDs, security, guest, Smart AP |
-| `/etc/config/firewall` | Guest network forwarding and isolation zones |
-| `/etc/config/dhcp` | Guest network DHCP pool |
+| `/etc/config/network` | WAN interface, IPv6, DNS, MAC, MTU, Wi-Fi uplink interface |
+| `/etc/config/wireless` | Radio settings, SSIDs, security, guest, Smart AP, client station |
+| `/etc/config/firewall` | Guest forwarding and isolation zones |
+| `/etc/config/dhcp` | Guest DHCP pool, DNS query-all-servers switch |
 
-Compressed assets are unpacked into `/tmp/luci-static/resources/view/easy_setup/`. Capability/reachability caches and private operation snapshots live in `/tmp/easy_setup/`; all reset on reboot.
-
-## Dependencies
-
-### Required
-
-| Package | Notes |
-|---|---|
-| `luci-base` | LuCI framework; supplies native ucode, fs/UCI/ubus bindings and rpcd file/ucode plugins |
-| `rpcd-mod-iwinfo` | Hardware-aware wireless channels, modes, TX power, signal, and capability data |
-| `ip-bridge` | VLAN-aware bridge FDB inspection for physical uplink-port detection |
-
-### Optional
-
-| Package | Notes |
-|---|---|
-| `wpad` (full variant) | Required for WPA3-SAE, 802.11r, and 802.11v support |
-
-`rpcd-mod-iwinfo` remains explicit even when another LuCI module happens to install it transitively. Generic channel, mode and TX-power fallbacks do not provide equivalent hardware/regulatory data. `ip-bridge` remains declared: falling back to a bridge device is not equivalent to resolving its VLAN-aware physical uplink member.
-
-The native backend no longer requires `lua`, `luci-lib-jsonc`, `luci-lib-nixio`, `libubus-lua` or `libuci-lua`. Other installed packages may still need them; removing Easy Setup's dependency declarations is not a recommendation to uninstall shared libraries indiscriminately. The SDK also adds the standard `libc` dependency to the built APK.
-
----
-
-## URLs
+Runtime state (compressed assets, connectivity cache, private operation snapshots) lives under `/tmp` and is reset on reboot:
 
 ```
-/cgi-bin/luci/admin/network/easy_setup          # WAN page
-/cgi-bin/luci/admin/network/easy_setup/radio    # Radio settings
-/cgi-bin/luci/admin/network/easy_setup/aps      # Access Points
-/cgi-bin/luci/admin/network/easy_setup/guest    # Guest network
-/cgi-bin/luci/admin/network/easy_setup/smart_ap # Smart AP
-/ubus  →  easy_setup.*                          # JSON API (28 ubus methods)
+/tmp/luci-static/resources/view/easy_setup/   # unpacked page assets
+/tmp/easy_setup/                              # caches, locks, snapshots
 ```
 
 ---
 
 ## Screenshots
 
-### WAN Configuration Interface
-![OpenWrt LuCI Easy Setup Network WAN Settings DHCP PPPoE Configuration Dashboard](wan-settings.png)
-
-### Unified Wireless Options
-![OpenWrt LuCI Easy Setup Wireless Management Mesh AP Guest Network Interface](wireless-options.png)
+| Internet | Wireless options |
+|---|---|
+| ![WAN settings](wan-settings.png) | ![Wireless options](wireless-options.png) |
 
 ---
 
-## License
+## Developer guide
 
-MIT license.
+Source layout, request path, asset pipeline and editing guide live in [DEVELOPER.md](DEVELOPER.md).
 
-## Support
+---
 
-Report issues with:
--   OpenWrt version and hardware platform
--   Steps to reproduce
+## License and support
 
-## See Also
+MIT — see [LICENSE](LICENSE).
 
--   [luci-app-dashboard](https://github.com/OppsError404/luci-app-dashboard) - Realtime system monitoring dashboard and vnStat backup manager.
--   [luci-app-client-monitor](https://github.com/OppsError404/luci-app-client-monitor) - Real-time per-client traffic monitoring and bandwidth tracking.
+When reporting an issue, include the OpenWrt version, the hardware platform and the steps to reproduce.
+
+### See also
+
+- [luci-app-dashboard](https://github.com/OppsError404/luci-app-dashboard) — realtime system monitoring and vnStat backups
+- [luci-app-client-monitor](https://github.com/OppsError404/luci-app-client-monitor) — per-client traffic monitoring
